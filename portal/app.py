@@ -106,8 +106,10 @@ TEXT = {
         "acct_password": "Password",
         "btn_signin": "Sign in",
         "btn_signout": "Sign out",
+        "btn_open_signin": "Sign in",
+        "err_login_empty": "Please enter your organization email and password.",
         "signed_in_as": "Signed in as **{name}** · {kind}",
-        "err_sign_in": "Please sign in first (top of the page).",
+        "err_sign_in": "Please sign in first (Sign in button, top right).",
 
         # find tab
         "find_title": "Find a battery",
@@ -358,8 +360,10 @@ TEXT = {
         "acct_password": "Нууц үг",
         "btn_signin": "Нэвтрэх",
         "btn_signout": "Гарах",
+        "btn_open_signin": "Нэвтрэх",
+        "err_login_empty": "Байгууллагын имэйл болон нууц үгээ оруулна уу.",
         "signed_in_as": "Нэвтэрсэн: **{name}** · {kind}",
-        "err_sign_in": "Эхлээд нэвтэрнэ үү (хуудасны дээд хэсэгт).",
+        "err_sign_in": "Эхлээд нэвтэрнэ үү (баруун дээд булан дахь Нэвтрэх товч).",
 
         "find_title": "Батарей хайх",
         "find_intro": "Батарейн ID-г оруулах эсвэл QR кодыг уншуулна уу.",
@@ -1640,16 +1644,33 @@ def account_views(session, lang):
     return gr.update(visible=True), gr.update(visible=False), ""
 
 
+def login_msg_html(text):
+    return f'<div class="mcbi-login-msg">{text}</div>' if text else ""
+
+
 def sign_in(email, password, lang):
+    """Returns session, views, password box, inline message, header button.
+    Errors are shown under the form instead of a pop-up."""
+    if not (email or "").strip() or not (password or ""):
+        return (None, gr.update(), gr.update(), gr.update(), gr.update(),
+                login_msg_html(t(lang, "err_login_empty")), gr.update())
     try:
         org = verify_org(email, password)
     except AuthError as error:
-        raise gr.Error(auth_message(error.code, lang))
-    return (org, *account_views(org, lang), gr.update(value=""))
+        return (None, gr.update(), gr.update(), gr.update(), gr.update(value=""),
+                login_msg_html(auth_message(error.code, lang)), gr.update())
+    return (org, *account_views(org, lang), gr.update(value=""), "",
+            gr.update(visible=False))
 
 
 def sign_out(lang):
-    return (None, *account_views(None, lang))
+    return (None, gr.update(visible=False), gr.update(visible=False), "",
+            gr.update(visible=True))
+
+
+def toggle_signin(currently_open):
+    opened = not currently_open
+    return opened, gr.update(visible=opened), ""
 
 
 def list_organizations(admin_key, lang):
@@ -2999,7 +3020,7 @@ GUIDE = {
              "Battery importers and sellers open the <b>Organization signup</b> tab and fill in the form. "
              "MCBI checks and approves it."),
             ("Sign in",
-             "After approval, sign in at the top of this page with your email and password."),
+             "After approval, press <b>Sign in</b> in the top right corner and enter your email and password."),
             ("Register batteries",
              "Open the <b>Register</b> tab. Add batteries one by one, or upload a file with many at once. "
              "Each battery gets an ID and a QR code."),
@@ -3017,7 +3038,7 @@ GUIDE = {
              "Батарей импортлогч, худалдагч <b>Байгууллага бүртгүүлэх</b> хэсэгт маягтаа бөглөнө. "
              "MCBI шалгаад зөвшөөрнө."),
             ("Нэвтрэх",
-             "Зөвшөөрөгдсөний дараа энэ хуудасны дээд хэсэгт имэйл, нууц үгээрээ нэвтэрнэ."),
+             "Зөвшөөрөгдсөний дараа баруун дээд буланд байрлах <b>Нэвтрэх</b> товчийг дараад имэйл, нууц үгээ оруулна."),
             ("Батарей бүртгэх",
              "<b>Бүртгэх</b> хэсэгт батарейгаа нэг нэгээр нь эсвэл файлаар олноор нь нэмнэ. "
              "Батарей бүр ID болон QR код авна."),
@@ -3188,7 +3209,27 @@ CSS += """
   border-radius: 14px !important; padding: 10px 16px !important;
   margin: 4px 0 10px; align-items: end; }
 .mcbi-account p { margin: 0; }
+.mcbi-login-msg { color: #A3261B; background: #FCEDEA; border: 1px solid #F2C6BF;
+  border-radius: 8px; padding: 8px 12px; font-size: 14px; margin-top: 6px; }
+#mcbi-open-signin { align-self: center; }
 """
+
+# Always use the light design. The colours are made for a light page; in a
+# browser set to dark mode Gradio would turn the text white on light boxes.
+FORCE_LIGHT_HEAD = """<script>
+(function () {
+  function light() { if (document.body) document.body.classList.remove('dark'); }
+  function watch() {
+    light();
+    new MutationObserver(light).observe(document.body,
+      {attributes: true, attributeFilter: ['class']});
+  }
+  // Gradio may add this script after the page has loaded.
+  if (document.body) watch();
+  else document.addEventListener('DOMContentLoaded', watch);
+})();
+</script>
+<meta name="color-scheme" content="light">"""
 
 
 # ---------- Language-aware components ----------
@@ -3226,6 +3267,7 @@ def bulk_intro_text(lang):
 
 with gr.Blocks(title="MCBI EPR Portal") as demo:
     session = gr.State(None)      # the signed-in organization (per browser tab)
+    signin_open = gr.State(False)  # is the sign-in panel unfolded?
 
     with gr.Row(equal_height=True):
         mk(gr.HTML, {"value": header_html})
@@ -3233,11 +3275,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             list(LANGUAGES), value=L0, show_label=False, container=False,
             elem_id="mcbi-lang", scale=0, min_width=200
         )
-
-    mk(gr.HTML, {"value": guide_html})
+        # Sign-in lives in the top right corner; the form opens on click.
+        open_signin_button = mk(gr.Button, {"value": "btn_open_signin"},
+                                variant="primary", size="sm", scale=0,
+                                min_width=110, elem_id="mcbi-open-signin")
 
     # ---------- Sign in once; every tab below uses it ----------
-    with gr.Column(elem_classes="mcbi-account") as login_box:
+    with gr.Column(elem_classes="mcbi-account", visible=False) as login_box:
         mk(gr.Markdown, {"value": "signin_hint"})
         with gr.Row():
             acct_email = mk(gr.Textbox, {"label": "acct_email"})
@@ -3245,10 +3289,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                                type="password")
             signin_button = mk(gr.Button, {"value": "btn_signin"},
                                variant="primary", scale=0, min_width=140)
+        login_msg = gr.HTML("")
     with gr.Row(visible=False, elem_classes="mcbi-account") as account_bar:
         account_md = gr.Markdown("")
         signout_button = mk(gr.Button, {"value": "btn_signout"},
                             variant="secondary", scale=0, min_width=140)
+
+    mk(gr.HTML, {"value": guide_html})
 
     with gr.Tabs():
 
@@ -3840,7 +3887,9 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
 
     # ---------- Signing in and out ----------
     sign_in_outputs = [session, login_box, account_bar, account_md,
-                       acct_password]
+                       acct_password, login_msg, open_signin_button]
+    open_signin_button.click(fn=toggle_signin, inputs=signin_open,
+                             outputs=[signin_open, login_box, login_msg])
     for trigger in (signin_button.click, acct_password.submit):
         trigger(
             fn=sign_in,
@@ -3850,8 +3899,9 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
     signout_button.click(
         fn=sign_out,
         inputs=lang,
-        outputs=[session, login_box, account_bar, account_md]
-    ).then(fn=wipe_admin, inputs=[], outputs=admin_wipe).then(
+        outputs=[session, login_box, account_bar, account_md,
+                 open_signin_button]
+    ).then(fn=lambda: False, inputs=[], outputs=signin_open).then(fn=wipe_admin, inputs=[], outputs=admin_wipe).then(
         fn=lambda: ("", "", "", ""), inputs=[],
         outputs=[sl_market, sl_mine, sl_offer_result, sl_ask_result])
 
@@ -3908,7 +3958,8 @@ port = int(os.getenv("PORT", "10000"))
 # The portal page and the QR / JSON addresses run together in one server.
 app = gr.mount_gradio_app(
     api, demo, path="/",
-    ssr_mode=False, pwa=True, css=CSS, theme=THEME
+    ssr_mode=False, pwa=True, css=CSS, theme=THEME,
+    head=FORCE_LIGHT_HEAD
 )
 
 if __name__ == "__main__":
