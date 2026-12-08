@@ -975,11 +975,16 @@ def clean_battery(data, lang):
     if unit == "Ah" and numbers["voltage"] is None:
         raise InputError(t(lang, "err_voltage_required"))
 
-    country = clean_text(data.get("country"), "country", lang, required=True)
+    # Collected waste batteries often have no readable origin, date or
+    # serial number. For status "waste" these may be left empty; the
+    # country is then stored as "Unknown" rather than guessed.
+    is_waste = status == "waste"
+    country = clean_text(data.get("country"), "country", lang,
+                         required=not is_waste) or "Unknown"
     manufacture_date = (data.get("manufacture_date") or "").strip()
-    if not manufacture_date:
+    if not manufacture_date and not is_waste:
         raise InputError(t(lang, "err_required", label=t(lang, "mfg_date")))
-    if not DATE_PATTERN.fullmatch(manufacture_date):
+    if manufacture_date and not DATE_PATTERN.fullmatch(manufacture_date):
         raise InputError(t(lang, "err_date"))
 
     model_id = clean_text(data.get("model_id"), "model_id", lang)
@@ -996,7 +1001,10 @@ def clean_battery(data, lang):
     if granularity == "Batch" and not batch_number:
         raise InputError(t(lang, "err_need_batch"))
     if granularity == "Unit" and not serial_number:
-        raise InputError(t(lang, "err_need_serial"))
+        # A waste battery without a readable serial is still identified by
+        # its model and by the Battery ID and QR label the portal issues.
+        if not (is_waste and model_id):
+            raise InputError(t(lang, "err_need_serial"))
 
     address = clean_text(data.get("manufacturer_address"), "manufacturer_address", lang)
     return {
@@ -1524,7 +1532,7 @@ def private_card(values, qr_image, lang):
         (t(lang, "carbon_word"), f"{fmt_number(values['carbon_footprint'])} kg CO₂e/kWh" if values.get("carbon_footprint") is not None else None),
         (t(lang, "recycled_word"), f"{fmt_number(values['recycled_content_pct'])} %" if values.get("recycled_content_pct") is not None else None),
         (field_label(lang, "state_of_health_pct"), f"{fmt_number(values['state_of_health_pct'])} %" if values.get("state_of_health_pct") is not None else None),
-        (t(lang, "made"), f"{values['country']} · {values['manufacture_date']}"),
+        (t(lang, "made"), f"{values['country']} · {values['manufacture_date'] or '—'}"),
         (t(lang, "level"), level_name(lang, values["granularity"])),
         (t(lang, "registered"), values["registered"]),
     ]
