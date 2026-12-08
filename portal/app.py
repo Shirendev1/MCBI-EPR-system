@@ -108,6 +108,8 @@ TEXT = {
         "btn_signout": "Sign out",
         "btn_open_signin": "Sign in",
         "err_login_empty": "Please enter your organization email and password.",
+        "no_account": "No account yet? Register your organization first:",
+        "btn_go_signup": "Register organization →",
         "signed_in_as": "Signed in as **{name}** · {kind}",
         "err_sign_in": "Please sign in first (Sign in button, top right).",
 
@@ -362,6 +364,8 @@ TEXT = {
         "btn_signout": "Гарах",
         "btn_open_signin": "Нэвтрэх",
         "err_login_empty": "Байгууллагын имэйл болон нууц үгээ оруулна уу.",
+        "no_account": "Бүртгэлгүй юу? Эхлээд байгууллагаа бүртгүүлнэ үү:",
+        "btn_go_signup": "Байгууллага бүртгүүлэх →",
         "signed_in_as": "Нэвтэрсэн: **{name}** · {kind}",
         "err_sign_in": "Эхлээд нэвтэрнэ үү (баруун дээд булан дахь Нэвтрэх товч).",
 
@@ -3290,12 +3294,17 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             signin_button = mk(gr.Button, {"value": "btn_signin"},
                                variant="primary", scale=0, min_width=140)
         login_msg = gr.HTML("")
+        with gr.Row(equal_height=True):
+            mk(gr.Markdown, {"value": "no_account"})
+            go_signup_button = mk(gr.Button, {"value": "btn_go_signup"},
+                                  variant="secondary", size="sm", scale=0,
+                                  min_width=200)
     with gr.Row(visible=False, elem_classes="mcbi-account") as account_bar:
         account_md = gr.Markdown("")
         signout_button = mk(gr.Button, {"value": "btn_signout"},
                             variant="secondary", scale=0, min_width=140)
 
-    with gr.Tabs():
+    with gr.Tabs() as main_tabs:
 
         # ---------- 1. Public lookup (default tab; QR links open here) ----------
         with mk(gr.Tab, {"label": "tab_find"}, id="find") as find_tab:
@@ -3886,6 +3895,10 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
     # ---------- Signing in and out ----------
     sign_in_outputs = [session, login_box, account_bar, account_md,
                        acct_password, login_msg, open_signin_button]
+    # "No account yet?" -> close the sign-in panel, open the signup tab.
+    go_signup_button.click(
+        fn=lambda: (False, gr.update(visible=False), gr.Tabs(selected="organization")),
+        inputs=[], outputs=[signin_open, login_box, main_tabs])
     open_signin_button.click(fn=toggle_signin, inputs=signin_open,
                              outputs=[signin_open, login_box, login_msg])
     for trigger in (signin_button.click, acct_password.submit):
