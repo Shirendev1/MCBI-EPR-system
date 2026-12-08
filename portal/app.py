@@ -3295,8 +3295,6 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
         signout_button = mk(gr.Button, {"value": "btn_signout"},
                             variant="secondary", scale=0, min_width=140)
 
-    mk(gr.HTML, {"value": guide_html})
-
     with gr.Tabs():
 
         # ---------- 1. Public lookup (default tab; QR links open here) ----------
