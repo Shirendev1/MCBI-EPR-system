@@ -23,7 +23,7 @@ LEGAL_VERSION. New organizations store the version they accepted.
 import html
 import os
 
-LEGAL_VERSION = "2026-11-17"
+LEGAL_VERSION = "2026-12-20"
 
 REQUIRED = ("LEGAL_COMPANY_ADDRESS", "LEGAL_COMPANY_REG_NO",
             "LEGAL_CONTACT_EMAIL", "LEGAL_HOSTING_REGION")
@@ -141,6 +141,12 @@ account. They see only the public fields of a record.</p>
 not use external web fonts. It uses only the technical storage that the
 application needs to work, such as keeping a page session open. The usage
 statistics of the Gradio framework are switched off.</p>
+<p><strong>Voice control (optional).</strong> The microphone stays off until you
+turn it on. Your browser then turns your speech into text. Depending on the
+browser, the audio may be sent to the browser maker's speech service (in
+Chrome, Google) under that company's own privacy policy. The portal does not
+receive, record or store your voice. Text you dictate into a form is handled
+like text you type.</p>
 
 <h2>5. Where the data is stored and who receives it</h2>
 <p>The portal and its database are hosted by Render Services, Inc.,
@@ -346,6 +352,12 @@ does not collect payments.</p>
 мөн гадны вэб фонт ашигладаггүй. Зөвхөн хуудасны сессийг нээлттэй байлгах
 гэх мэт програм ажиллахад шаардлагатай техникийн хадгалалтыг ашигладаг.
 Gradio системийн ашиглалтын статистикийг унтраасан.</p>
+<p><strong>Дуугаар удирдах (заавал биш).</strong> Таныг асаах хүртэл микрофон
+унтраалттай байна. Асаасны дараа таны яриаг хөтөч тань текст болгоно.
+Хөтчөөс хамааран дуу нь хөтөч үйлдвэрлэгчийн яриа таних үйлчилгээ рүү (Chrome
+дээр Google) илгээгдэж, тухайн компанийн нууцлалын бодлогоор зохицуулагдана.
+Портал таны дууг хүлээн авдаггүй, бичдэггүй, хадгалдаггүй. Маягтад дуугаар
+оруулсан текстийг гараар бичсэнтэй адил боловсруулна.</p>
 
 <h2>5. Мэдээллийг хаана хадгалж, хэнд дамжуулдаг вэ</h2>
 <p>Портал болон түүний мэдээллийн санг Render Services, Inc. (525 Brannan St,

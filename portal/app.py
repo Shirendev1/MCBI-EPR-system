@@ -30,6 +30,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from legal import LEGAL_VERSION, render_page
+from voice import voice_head
 
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -3288,11 +3289,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
     with gr.Column(elem_classes="mcbi-account", visible=False) as login_box:
         mk(gr.Markdown, {"value": "signin_hint"})
         with gr.Row():
-            acct_email = mk(gr.Textbox, {"label": "acct_email"})
+            acct_email = mk(gr.Textbox, {"label": "acct_email"},
+                elem_id="mv-acct-email")
             acct_password = mk(gr.Textbox, {"label": "acct_password"},
                                type="password")
             signin_button = mk(gr.Button, {"value": "btn_signin"},
-                               variant="primary", scale=0, min_width=140)
+                               variant="primary", scale=0, min_width=140,
+                elem_id="mv-signin-button")
         login_msg = gr.HTML("")
         with gr.Row(equal_height=True):
             mk(gr.Markdown, {"value": "no_account"})
@@ -3302,7 +3305,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
     with gr.Row(visible=False, elem_classes="mcbi-account") as account_bar:
         account_md = gr.Markdown("")
         signout_button = mk(gr.Button, {"value": "btn_signout"},
-                            variant="secondary", scale=0, min_width=140)
+                            variant="secondary", scale=0, min_width=140,
+            elem_id="mv-signout-button")
 
     with gr.Tabs() as main_tabs:
 
@@ -3312,11 +3316,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             with gr.Row(equal_height=True):
                 lookup_id = mk(
                     gr.Textbox, {"label": "battery_id"},
-                    placeholder="MCBI-8B675499...", scale=4
+                    placeholder="MCBI-8B675499...", scale=4,
+                    elem_id="mv-lookup-id"
                 )
                 lookup_button = mk(
                     gr.Button, {"value": "btn_find"}, variant="primary",
-                    scale=1, size="lg"
+                    scale=1, size="lg",
+                    elem_id="mv-lookup-button"
                 )
             lookup_card = gr.HTML(lookup_empty(L0))
             lookup_link = mk(
@@ -3341,7 +3347,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             mk(gr.HTML, {"value": intro_html("dash_title", "dash_intro")})
             dash_out = gr.HTML("")
             dash_button = mk(gr.Button, {"value": "btn_dash"},
-                             variant="secondary", size="sm")
+                             variant="secondary", size="sm",
+                elem_id="mv-dash-button")
             dash_button.click(fn=dashboard_html, inputs=lang, outputs=dash_out)
             dash_tab.select(fn=dashboard_html, inputs=lang, outputs=dash_out)
 
@@ -3356,27 +3363,33 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     category = mk(
                         gr.Dropdown,
                         {"choices": category_choices, "label": "category"},
-                        value=None
+                        value=None,
+                        elem_id="mv-category"
                     )
                 with gr.Row():
                     chemistry = mk(
                         gr.Dropdown,
                         {"choices": chemistry_choices, "label": "chemistry"},
-                        value=None
+                        value=None,
+                        elem_id="mv-chemistry"
                     )
                     weight = mk(gr.Number, {"label": "weight_kg"},
-                                value=None)
+                                value=None,
+                        elem_id="mv-weight")
                 with gr.Row():
                     capacity = mk(gr.Number, {"label": "capacity"},
-                                  value=None)
+                                  value=None,
+                        elem_id="mv-capacity")
                     capacity_unit = mk(
                         gr.Radio, {"label": "unit"},
-                        choices=list(CAPACITY_UNITS), value="Wh"
+                        choices=list(CAPACITY_UNITS), value="Wh",
+                        elem_id="mv-capacity-unit"
                     )
                     voltage = mk(
                         gr.Number,
                         {"label": "voltage", "info": "voltage_info"},
-                        value=None
+                        value=None,
+                        elem_id="mv-voltage"
                     )
 
             with gr.Column(elem_classes="mcbi-card"):
@@ -3384,18 +3397,22 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                 granularity = mk(
                     gr.Radio,
                     {"choices": level_choices, "label": "reg_level"},
-                    value=None
+                    value=None,
+                    elem_id="mv-granularity"
                 )
                 level_hint_box = gr.Markdown(level_hint(L0, None))
                 with gr.Row():
                     model_id = gr.Textbox(
-                        label=id_label(L0, "model_id", None), visible=False
+                        label=id_label(L0, "model_id", None), visible=False,
+                        elem_id="mv-model-id"
                     )
                     batch_number = gr.Textbox(
-                        label=id_label(L0, "batch_number", None), visible=False
+                        label=id_label(L0, "batch_number", None), visible=False,
+                        elem_id="mv-batch-number"
                     )
                     serial_number = gr.Textbox(
-                        label=id_label(L0, "serial_number", None), visible=False
+                        label=id_label(L0, "serial_number", None), visible=False,
+                        elem_id="mv-serial-number"
                     )
 
                 granularity.change(
@@ -3410,17 +3427,20 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                 with gr.Row():
                     country = mk(
                         gr.Textbox,
-                        {"label": "country", "placeholder": "country_ph"}
+                        {"label": "country", "placeholder": "country_ph"},
+                        elem_id="mv-country"
                     )
                     manufacture_date = mk(
                         gr.Textbox,
                         {"label": "mfg_date", "info": "mfg_date_info"},
-                        placeholder="2026-09"
+                        placeholder="2026-09",
+                        elem_id="mv-manufacture-date"
                     )
                     status = mk(
                         gr.Dropdown,
                         {"choices": status_choices, "label": "lifecycle_status"},
-                        value="original"
+                        value="original",
+                        elem_id="mv-status"
                     )
                 with mk(gr.Accordion, {"label": "passport_acc"}, open=False):
                     with gr.Row():
@@ -3437,11 +3457,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                 with gr.Row():
                     register_button = mk(
                         gr.Button, {"value": "btn_register"},
-                        variant="primary", size="lg", scale=3
+                        variant="primary", size="lg", scale=3,
+                        elem_id="mv-register-button"
                     )
                     clear_button = mk(
                         gr.Button, {"value": "btn_clear"},
-                        variant="secondary", size="lg", scale=1
+                        variant="secondary", size="lg", scale=1,
+                        elem_id="mv-clear-button"
                     )
 
             last_result = gr.State({})
@@ -3463,7 +3485,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     )
                     register_another = mk(
                         gr.Button, {"value": "btn_register_another"},
-                        variant="secondary", size="lg"
+                        variant="secondary", size="lg",
+                        elem_id="mv-register-another"
                     )
 
             battery_fields = [
@@ -3558,30 +3581,36 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                 with gr.Row():
                     epr_year = mk(
                         gr.Number, {"label": "epr_year"},
-                        value=datetime.now(LOCAL_TZ).year, precision=0
+                        value=datetime.now(LOCAL_TZ).year, precision=0,
+                        elem_id="mv-epr-year"
                     )
                     epr_category = mk(
                         gr.Dropdown,
                         {"choices": category_choices, "label": "category"},
-                        value=None
+                        value=None,
+                        elem_id="mv-epr-category"
                     )
                 with gr.Row():
                     epr_units = mk(
                         gr.Number, {"label": "epr_units"},
-                        value=None, precision=0
+                        value=None, precision=0,
+                        elem_id="mv-epr-units"
                     )
                     epr_weight = mk(
                         gr.Number, {"label": "epr_weight"},
-                        value=None
+                        value=None,
+                        elem_id="mv-epr-weight"
                     )
                 with gr.Row():
                     save_report_button = mk(
                         gr.Button, {"value": "btn_save_report"},
-                        variant="primary", size="lg", scale=3
+                        variant="primary", size="lg", scale=3,
+                        elem_id="mv-save-report-button"
                     )
                     show_reports_button = mk(
                         gr.Button, {"value": "btn_show_reports"},
-                        variant="secondary", size="lg", scale=1
+                        variant="secondary", size="lg", scale=1,
+                        elem_id="mv-show-reports-button"
                     )
                 epr_result = mk(
                     gr.Textbox, {"label": "result"}, interactive=False
@@ -3964,13 +3993,22 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
               outputs=number_boxes)
 
 
+# Voice control (voice.py) opens tabs by the names shown on them.
+VOICE_TABS = {"find": "tab_find", "dashboard": "tab_dash",
+              "register": "tab_register", "epr": "tab_epr",
+              "second-life": "tab_second", "organization": "tab_org"}
+VOICE_HEAD = voice_head({
+    code: {tab: t(code, key) for tab, key in VOICE_TABS.items()}
+    for _name, code in LANGUAGES
+})
+
 port = int(os.getenv("PORT", "10000"))
 
 # The portal page and the QR / JSON addresses run together in one server.
 app = gr.mount_gradio_app(
     api, demo, path="/",
     ssr_mode=False, pwa=True, css=CSS, theme=THEME,
-    head=FORCE_LIGHT_HEAD
+    head=FORCE_LIGHT_HEAD + VOICE_HEAD
 )
 
 if __name__ == "__main__":
