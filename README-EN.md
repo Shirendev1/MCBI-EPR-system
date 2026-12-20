@@ -691,7 +691,7 @@ The MCBI EPR System employs a sophisticated, integrated architecture that coordi
 ### Official Documentation Files
 
 - **diagrams/**: Comprehensive system architecture diagrams and process flows
-- **MCBI_pilot_phases_interactive.html**: Interactive timeline visualization with phase details
+- **diagrams/MCBI_pilot_phases_interactive.html**: Interactive timeline visualization with phase details
 - **README.md**: Bilingual project overview and quick reference
 
 ### Key Regulatory and Policy References

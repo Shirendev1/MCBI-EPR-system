@@ -126,8 +126,7 @@ MCBI-EPR-system/
 ├── docker-compose.yml                 # Local PostgreSQL
 ├── Makefile
 ├── .env.example                       # Example settings (no real secrets)
-├── MCBI_pilot_phases_interactive.html # Pilot phases visualization
-├── diagrams/
+├── diagrams/                          # Pilot phases visualization
 └── README-EN.md                       # Full EPR system concept (English)
 ```
 
