@@ -87,8 +87,17 @@ TEXT = {
         "tab_admin": "Admin",
         "tab_dash": "Dashboard",
         "dash_title": "Pilot dashboard",
-        "dash_intro": "Totals for all registered batteries. Only counts are shown here, never company names or serial numbers.",
+        "dash_intro": "Totals for all registered batteries. The public sees only counts, never company names or serial numbers.",
         "btn_dash": "Refresh",
+        "btn_add_new": "+ Register battery",
+        "dash_mine_title": "My latest batteries",
+        "dash_mine_note": "Only you can see this list.",
+        "dash_mine_empty": "Your organization has not registered a battery yet.",
+        "dash_mine_signin": "Sign in to see your organization's own batteries here.",
+        "th_battery": "Battery",
+        "th_energy": "Energy",
+        "th_registered": "Registered",
+        "th_status": "Status",
         "dash_total": "Batteries registered",
         "dash_orgs": "Approved organizations",
         "dash_energy": "Total energy",
@@ -344,8 +353,17 @@ TEXT = {
         "tab_admin": "Админ",
         "tab_dash": "Хяналтын самбар",
         "dash_title": "Туршилтын хяналтын самбар",
-        "dash_intro": "Бүртгэгдсэн бүх батарейн нэгдсэн тоо. Энд зөвхөн тоо харагдана, компанийн нэр, серийн дугаар хэзээ ч харагдахгүй.",
+        "dash_intro": "Бүртгэгдсэн бүх батарейн нэгдсэн тоо. Олон нийтэд зөвхөн тоо харагдана, компанийн нэр, серийн дугаар харагдахгүй.",
         "btn_dash": "Шинэчлэх",
+        "btn_add_new": "+ Батарей бүртгэх",
+        "dash_mine_title": "Манай сүүлд бүртгэсэн батарей",
+        "dash_mine_note": "Энэ жагсаалтыг зөвхөн та харна.",
+        "dash_mine_empty": "Танай байгууллага батарей хараахан бүртгээгүй байна.",
+        "dash_mine_signin": "Нэвтэрвэл байгууллагынхаа батарейг энд харна.",
+        "th_battery": "Батарей",
+        "th_energy": "Эрчим хүч",
+        "th_registered": "Бүртгэсэн",
+        "th_status": "Төлөв",
         "dash_total": "Бүртгэгдсэн батарей",
         "dash_orgs": "Зөвшөөрөгдсөн байгууллага",
         "dash_energy": "Нийт эрчим хүч",
@@ -2083,7 +2101,82 @@ def dash_bars(title, rows, label):
     return f'<div class="mcbi-dash-box"><h4>{esc(title)}</h4>{items}</div>'
 
 
-def dashboard_html(lang):
+# One fixed colour per value, so a colour always means the same thing.
+CHART_COLORS = ("#008A17", "#6A4CE2", "#F2A600", "#257DE0", "#F47230",
+                "#00B894", "#EC4647")
+MINE_ROWS = 8   # batteries listed in "My latest batteries"
+
+
+def dash_donut(title, rows, codes, label):
+    """A ring chart with a legend that also gives the numbers."""
+    counts = {}
+    for code, n in rows:
+        code = code if code in codes else None
+        counts[code] = counts.get(code, 0) + n
+    total = sum(counts.values()) or 1
+    rings, legend, start = "", "", 0.0
+    for index, code in enumerate((*codes, None)):
+        n = counts.get(code, 0)
+        if not n:
+            continue
+        color = CHART_COLORS[index] if code else "#98A2B3"
+        share = 100 * n / total
+        gap = 0.8 if len(counts) > 1 else 0
+        name = esc(label(code))
+        rings += (f'<circle cx="21" cy="21" r="15.9155" fill="none" '
+                  f'stroke="{color}" stroke-width="7" '
+                  f'stroke-dasharray="{max(share - gap, 0.4):.2f} 100" '
+                  f'stroke-dashoffset="{-start:.2f}">'
+                  f'<title>{name}: {n} ({share:.0f}%)</title></circle>')
+        legend += (f'<li><i style="background:{color}"></i><span>{name}</span>'
+                   f'<b>{n}</b><em>{share:.0f}%</em></li>')
+        start += share
+    return (f'<div class="mcbi-dash-box"><h4>{esc(title)}</h4>'
+            f'<div class="mcbi-donut"><svg viewBox="0 0 42 42" role="img" '
+            f'aria-label="{esc(title)}"><g transform="rotate(-90 21 21)">{rings}</g>'
+            f'</svg><ul>{legend}</ul></div></div>')
+
+
+def my_batteries_html(cur, org, lang):
+    """The signed-in organization's own newest batteries."""
+    title = f'<h4>{t(lang, "dash_mine_title")}</h4>'
+    if not org:
+        return (f'<div class="mcbi-dash-box mcbi-mine">{title}'
+                f'<p class="mcbi-small">{t(lang, "dash_mine_signin")}</p></div>')
+    cur.execute("""
+        SELECT id, model_id, category, chemistry, weight, capacity_kwh,
+               registered_at, status
+        FROM batteries WHERE organization_id = %s
+        ORDER BY registered_at DESC, id LIMIT %s
+    """, (org["id"], MINE_ROWS))
+    rows = cur.fetchall()
+    if not rows:
+        return (f'<div class="mcbi-dash-box mcbi-mine">{title}'
+                f'<p class="mcbi-small">{t(lang, "dash_mine_empty")}</p></div>')
+    head = "".join(f"<th>{text}</th>" for text in (
+        t(lang, "th_battery"), t(lang, "th_category"), t(lang, "chemistry"),
+        t(lang, "weight_word"), t(lang, "th_energy"), t(lang, "th_registered"),
+        t(lang, "th_status")))
+    body = ""
+    for bid, model, category, chemistry, weight, kwh, when, status in rows:
+        link = html.escape(f"/?battery_id={bid}&lang={lang}")
+        body += (
+            f'<tr><td><a href="{link}" target="_blank" rel="noopener"><strong>{esc(model or bid)}</strong></a>'
+            + (f'<small>{esc(bid)}</small>' if model else "")
+            + f'</td><td>{esc(category_name(lang, category) if category else None)}</td>'
+            f'<td>{esc(chemistry_name(lang, chemistry) if chemistry else None)}</td>'
+            f'<td>{fmt_number(weight)} {t(lang, "kg")}</td>'
+            f'<td>{fmt_number(kwh) + " kWh" if kwh is not None else "—"}</td>'
+            f'<td>{esc(str(local_time(when))[:10])}</td>'
+            f'<td><span class="mcbi-chip mcbi-chip-{esc(status)}">'
+            f'{esc(status_name(lang, status) if status else None)}</span></td></tr>')
+    return (f'<div class="mcbi-dash-box mcbi-mine">{title}'
+            f'<p class="mcbi-small">{t(lang, "dash_mine_note")}</p>'
+            f'<div class="mcbi-table"><table><thead><tr>{head}</tr></thead>'
+            f'<tbody>{body}</tbody></table></div></div>')
+
+
+def dashboard_html(org, lang):
     with closing(psycopg2.connect(DATABASE_URL)) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*), COALESCE(SUM(capacity_kwh),0), "
@@ -2107,6 +2200,7 @@ def dashboard_html(lang):
                 GROUP BY 1 ORDER BY 1
             """)
             months = cur.fetchall()
+            mine = my_batteries_html(cur, org, lang)
 
     updated = t(lang, "dash_updated",
                 time=datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M"),
@@ -2130,13 +2224,15 @@ def dashboard_html(lang):
              + tile("dash_weight", f"{amount(kg)} kg")
              + tile("dash_offers", f"{offers:,}"))
     boxes = (
-        dash_bars(t(lang, "dash_by_category"), groups["category"], known(category_name))
+        dash_donut(t(lang, "dash_by_chemistry"), groups["chemistry"],
+                   CHEMISTRIES, known(chemistry_name))
+        + dash_donut(t(lang, "dash_by_category"), groups["category"],
+                     CATEGORIES, known(category_name))
         + dash_bars(t(lang, "dash_by_status"), groups["status"], known(status_name))
-        + dash_bars(t(lang, "dash_by_chemistry"), groups["chemistry"], known(chemistry_name))
         + dash_bars(t(lang, "dash_by_month"), months, lambda m: m)
     )
     return (f'<div class="mcbi-tiles">{tiles}</div>'
-            f'<div class="mcbi-dash">{boxes}</div>'
+            f'<div class="mcbi-dash">{boxes}</div>{mine}'
             f'<p class="mcbi-small">{updated}</p>')
 
 
@@ -2796,10 +2892,11 @@ def load_battery_from_url(request: gr.Request):
     battery_id = battery_id.strip().upper()
 
     if not battery_id:
-        return lang, "", lookup_empty(lang), gr.update(value="", visible=False)
+        return (lang, "", lookup_empty(lang),
+                gr.update(value="", visible=False), gr.update())
 
     card, link = find_battery(battery_id, lang)
-    return lang, battery_id, card, link
+    return lang, battery_id, card, link, gr.Tabs(selected="find")
 
 
 # Runs in the browser after a search: puts ?battery_id=... in the address
@@ -2950,36 +3047,36 @@ init_database()
 
 # ---------- Look and feel ----------
 
-NAVY = gr.themes.Color(
-    c50="#EEF1F8", c100="#E6EAF4", c200="#C4CDE3", c300="#9AA8CC",
-    c400="#6F82B2", c500="#2A4079", c600="#0D2253", c700="#0B1D47",
-    c800="#0A1A40", c900="#081535", c950="#050D22",
+GREEN = gr.themes.Color(
+    c50="#F0F9F2", c100="#E3F4E7", c200="#BFE5C8", c300="#8FD09E",
+    c400="#57B26C", c500="#2F8F46", c600="#24783A", c700="#1C6230",
+    c800="#174F28", c900="#123F20", c950="#0A2613",
 )
 
 THEME = gr.themes.Base(
-    primary_hue=NAVY,
-    neutral_hue=gr.themes.colors.stone,
+    primary_hue=GREEN,
+    neutral_hue=gr.themes.colors.gray,
     radius_size=gr.themes.sizes.radius_md,
     font=["system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
     font_mono=["ui-monospace", "SFMono-Regular", "Consolas", "monospace"],
 ).set(
-    body_background_fill="#F4F2EC",
-    body_text_color="#15201F",
+    body_background_fill="#F8F9FB",
+    body_text_color="#101828",
     block_background_fill="#FFFFFF",
-    block_border_color="#E2DED4",
-    block_title_text_color="#15201F",
+    block_border_color="#E4E7EC",
+    block_title_text_color="#101828",
     block_title_text_weight="600",
     block_title_background_fill="none",
     block_label_background_fill="none",
-    block_label_text_color="#55615F",
-    input_border_color="#D6D1C4",
-    input_border_color_focus="#0D2253",
-    button_primary_background_fill="#0D2253",
-    button_primary_background_fill_hover="#0A1A40",
+    block_label_text_color="#526070",
+    input_border_color="#D0D5DD",
+    input_border_color_focus="#24783A",
+    button_primary_background_fill="#24783A",
+    button_primary_background_fill_hover="#1C6230",
     button_primary_text_color="#FFFFFF",
     button_secondary_background_fill="#FFFFFF",
-    button_secondary_border_color="#D6D1C4",
-    button_secondary_text_color="#15201F",
+    button_secondary_border_color="#D0D5DD",
+    button_secondary_text_color="#101828",
     button_large_radius="10px",
 )
 
@@ -3101,40 +3198,40 @@ CSS = """
   padding: 8px 0 4px; }
 .mcbi-brand { display: flex; flex-direction: column; flex: 1; min-width: 180px; }
 .mcbi-title { font-size: 22px; font-weight: 700; letter-spacing: .02em;
-  color: #0D2253; }
-.mcbi-sub { font-size: 13px; color: #55615F; }
+  color: #24783A; }
+.mcbi-sub { font-size: 13px; color: #526070; }
 .mcbi-badge { font-size: 12px; font-weight: 600; letter-spacing: .08em;
   color: #8A5300; background: #FBF0DC; padding: 6px 10px; border-radius: 999px; }
-.mcbi-guide { background: #F4F8FB; border: 1px solid #D6E2EC; border-radius: 12px;
+.mcbi-guide { background: #F3FAF5; border: 1px solid #D5E8DA; border-radius: 12px;
   padding: 12px 16px; margin: 6px 0 10px; }
-.mcbi-guide summary { cursor: pointer; font-weight: 700; font-size: 16px; color: #0D2253; }
+.mcbi-guide summary { cursor: pointer; font-weight: 700; font-size: 16px; color: #24783A; }
 .mcbi-guide ol { list-style: none; padding: 0; margin: 12px 0 4px;
   display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .mcbi-guide li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px;
-  color: #33403E; }
-.mcbi-guide-num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #0D2253;
+  color: #344054; }
+.mcbi-guide-num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #24783A;
   color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-.mcbi-guide-note { font-size: 12px; color: #55615F; margin: 8px 0 0; }
-.mcbi-intro h2 { margin: 8px 0 4px; font-size: 26px; color: #15201F; }
-.mcbi-intro p { margin: 0 0 4px; color: #55615F; }
-.mcbi-card { background: #FFFFFF; border: 1px solid #E2DED4 !important;
+.mcbi-guide-note { font-size: 12px; color: #526070; margin: 8px 0 0; }
+.mcbi-intro h2 { margin: 8px 0 4px; font-size: 26px; color: #101828; }
+.mcbi-intro p { margin: 0 0 4px; color: #526070; }
+.mcbi-card { background: #FFFFFF; border: 1px solid #E4E7EC !important;
   border-radius: 14px !important; padding: 22px !important; }
-.mcbi-card-active { border: 2px solid #0D2253 !important; }
+.mcbi-card-active { border: 2px solid #24783A !important; }
 .mcbi-step-title { display: flex; align-items: center; gap: 10px; margin: 0;
-  font-size: 17px; font-weight: 600; color: #15201F; }
+  font-size: 17px; font-weight: 600; color: #101828; }
 .mcbi-step-title span { width: 28px; height: 28px; border-radius: 50%;
-  background: #0D2253; color: #FFFFFF; display: inline-flex;
+  background: #24783A; color: #FFFFFF; display: inline-flex;
   align-items: center; justify-content: center; font-size: 14px; }
 .mcbi-success { display: flex; gap: 14px; align-items: center;
-  background: #E6EAF4; border: 1px solid #C4CDE3; border-radius: 14px;
-  padding: 16px 20px; margin-bottom: 14px; color: #22325C; }
-.mcbi-success strong { display: block; font-size: 17px; color: #0A1A40; }
+  background: #E8F5EB; border: 1px solid #BFE5C8; border-radius: 14px;
+  padding: 16px 20px; margin-bottom: 14px; color: #1C4D2B; }
+.mcbi-success strong { display: block; font-size: 17px; color: #1C6230; }
 .mcbi-tick { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
-  background: #0D2253; color: #FFFFFF; display: flex; align-items: center;
+  background: #24783A; color: #FFFFFF; display: flex; align-items: center;
   justify-content: center; font-size: 20px; font-weight: 700; }
 .mcbi-passport { display: flex; flex-wrap: wrap; background: #FFFFFF;
-  border: 1px solid #E2DED4; border-radius: 16px; overflow: hidden; }
-.mcbi-passport-dark { background: #0D2253; color: #F4F2EC; padding: 24px;
+  border: 1px solid #E4E7EC; border-radius: 16px; overflow: hidden; }
+.mcbi-passport-dark { background: #174F28; color: #F8F9FB; padding: 24px;
   display: flex; flex-direction: column; gap: 8px; flex: 1 1 260px;
   align-items: flex-start; }
 .mcbi-passport-body { padding: 24px; display: flex; flex-direction: column;
@@ -3142,49 +3239,49 @@ CSS = """
 .mcbi-qr { width: 190px; height: 190px; background: #FFFFFF; padding: 8px;
   border-radius: 10px; image-rendering: pixelated; }
 .mcbi-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em;
-  color: #E9B45C; }
+  color: #F5D08A; }
 .mcbi-eyebrow-dark { font-size: 11px; font-weight: 600; letter-spacing: .12em;
   color: #8A5300; }
 .mcbi-big { font-size: 24px; font-weight: 700; line-height: 1.2;
   color: #FFFFFF !important; }
 .mcbi-note svg { flex-shrink: 0; width: 26px; height: 30px; }
-button.secondary { border: 1px solid #D6D1C4 !important;
+button.secondary { border: 1px solid #D0D5DD !important;
   background: #FFFFFF !important; }
-button.secondary:hover { background: #F4F2EC !important; }
-.mcbi-big-dark { font-size: 24px; font-weight: 700; color: #15201F; }
-.mcbi-muted-light { font-size: 14px; color: #C3CBDD; }
-.mcbi-muted { font-size: 14px; color: #55615F; }
+button.secondary:hover { background: #F8F9FB !important; }
+.mcbi-big-dark { font-size: 24px; font-weight: 700; color: #101828; }
+.mcbi-muted-light { font-size: 14px; color: #D5EBDA; }
+.mcbi-muted { font-size: 14px; color: #526070; }
 .mcbi-id { font-family: 'IBM Plex Mono', monospace; font-size: 13px;
-  background: #1B3068; color: #FFFFFF; border-radius: 8px; padding: 8px 10px;
+  background: #1C6230; color: #FFFFFF; border-radius: 8px; padding: 8px 10px;
   word-break: break-all; }
 .mcbi-row { display: flex; justify-content: space-between; align-items: center;
   gap: 12px; flex-wrap: wrap; }
 .mcbi-label { font-size: 15px; font-weight: 600; }
-.mcbi-chip { font-size: 13px; font-weight: 600; color: #0D2253;
-  background: #E6EAF4; padding: 5px 12px; border-radius: 999px; }
+.mcbi-chip { font-size: 13px; font-weight: 600; color: #24783A;
+  background: #E8F5EB; padding: 5px 12px; border-radius: 999px; }
 .mcbi-grid { margin: 0; display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px 20px;
-  border-top: 1px solid #E2DED4; padding-top: 16px; }
-.mcbi-grid dt { font-size: 12px; color: #55615F; }
+  border-top: 1px solid #E4E7EC; padding-top: 16px; }
+.mcbi-grid dt { font-size: 12px; color: #526070; }
 .mcbi-grid dd { margin: 2px 0 0; font-size: 14px; font-weight: 500;
   word-break: break-word; }
-.mcbi-small { margin: 0; font-size: 12px; line-height: 1.5; color: #55615F; }
+.mcbi-small { margin: 0; font-size: 12px; line-height: 1.5; color: #526070; }
 .mcbi-life { list-style: none; margin: 0; padding: 0; display: flex;
   flex-direction: column; gap: 10px; }
 .mcbi-life li { display: flex; align-items: center; gap: 10px; font-size: 14px;
-  color: #55615F; }
+  color: #526070; }
 .mcbi-life li span { width: 16px; height: 16px; border-radius: 50%;
-  border: 2px solid #C9C3B5; box-sizing: border-box; flex-shrink: 0; }
-.mcbi-life .mcbi-step-current { color: #15201F; font-weight: 600; }
-.mcbi-life .mcbi-step-current span { background: #0D2253; border: 3px solid #C4CDE3; }
-.mcbi-life .mcbi-step-done span { background: #9AA8CC; border-color: #9AA8CC; }
+  border: 2px solid #C3C9D2; box-sizing: border-box; flex-shrink: 0; }
+.mcbi-life .mcbi-step-current { color: #101828; font-weight: 600; }
+.mcbi-life .mcbi-step-current span { background: #24783A; border: 3px solid #BFE5C8; }
+.mcbi-life .mcbi-step-done span { background: #8FD09E; border-color: #8FD09E; }
 .mcbi-note { display: flex; gap: 12px; align-items: flex-start;
   background: #FBF0DC; border: 1px solid #EFD5A6; border-radius: 12px;
   padding: 12px 14px; color: #5E3900; font-size: 13px; line-height: 1.45; }
 .mcbi-note strong { display: block; font-size: 14px; }
-.mcbi-empty { background: #FFFFFF; border: 1.5px dashed #C9C3B5;
-  border-radius: 14px; padding: 28px; text-align: center; color: #15201F; }
-.mcbi-empty span { color: #55615F; font-size: 14px; }
+.mcbi-empty { background: #FFFFFF; border: 1.5px dashed #C3C9D2;
+  border-radius: 14px; padding: 28px; text-align: center; color: #101828; }
+.mcbi-empty span { color: #526070; font-size: 14px; }
 #mcbi-lang { min-width: 190px; }
 #mcbi-footer { opacity: 0.8; font-size: 0.9em; }
 """
@@ -3195,22 +3292,22 @@ button.secondary:hover { background: #F4F2EC !important; }
 CSS += """
 .mcbi-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px; margin-bottom: 14px; }
-.mcbi-tile { background: #FFFFFF; border: 1px solid #E2DED4; border-radius: 14px;
+.mcbi-tile { background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px;
   padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
-.mcbi-tile span { color: #55615F; font-size: 13px; }
-.mcbi-tile strong { color: #0D2253; font-size: 26px; font-variant-numeric: tabular-nums; }
+.mcbi-tile span { color: #526070; font-size: 13px; }
+.mcbi-tile strong { color: #24783A; font-size: 26px; font-variant-numeric: tabular-nums; }
 .mcbi-dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 12px; }
-.mcbi-dash-box { background: #FFFFFF; border: 1px solid #E2DED4; border-radius: 14px;
+.mcbi-dash-box { background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px;
   padding: 14px 16px; }
-.mcbi-dash-box h4 { margin: 0 0 10px; font-size: 14px; color: #15201F; }
+.mcbi-dash-box h4 { margin: 0 0 10px; font-size: 14px; color: #101828; }
 .mcbi-bar { display: grid; grid-template-columns: minmax(100px, 48%) 1fr 36px;
-  align-items: center; gap: 8px; font-size: 13px; margin: 7px 0; color: #15201F; }
+  align-items: center; gap: 8px; font-size: 13px; margin: 7px 0; color: #101828; }
 .mcbi-bar-label { line-height: 1.3; overflow-wrap: anywhere; }
-.mcbi-bar-track { background: #EEF1F8; border-radius: 6px; height: 10px; overflow: hidden; }
-.mcbi-bar-track span { display: block; height: 100%; background: #2A4079; border-radius: 6px; }
-.mcbi-bar-n { text-align: right; font-variant-numeric: tabular-nums; color: #55615F; }
-.mcbi-account { background: #FFFFFF; border: 1px solid #E2DED4 !important;
+.mcbi-bar-track { background: #EDF1EE; border-radius: 6px; height: 10px; overflow: hidden; }
+.mcbi-bar-track span { display: block; height: 100%; background: #2F8F46; border-radius: 6px; }
+.mcbi-bar-n { text-align: right; font-variant-numeric: tabular-nums; color: #526070; }
+.mcbi-account { background: #FFFFFF; border: 1px solid #E4E7EC !important;
   border-radius: 14px !important; padding: 10px 16px !important;
   margin: 4px 0 10px; align-items: end; }
 .mcbi-account p { margin: 0; }
@@ -3218,6 +3315,113 @@ CSS += """
   border-radius: 8px; padding: 8px 12px; font-size: 14px; margin-top: 6px; }
 #mcbi-open-signin { align-self: center; }
 """
+
+# ---------- Dashboard layout: menu on the left on wide screens ----------
+CSS += """
+#mcbi-dash-head { align-items: center; margin-bottom: 4px; }
+#mcbi-dash-head button { align-self: center; }
+.mcbi-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.mcbi-tile, .mcbi-dash-box, .mcbi-card { box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+.mcbi-tile strong { color: #101828; font-size: 28px; }
+.mcbi-dash-box h4 { font-size: 15px; font-weight: 600; }
+.mcbi-donut { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.mcbi-donut svg { width: 150px; height: 150px; flex: 0 0 150px; }
+.mcbi-donut circle:hover { stroke-width: 8; }
+.mcbi-donut ul { list-style: none; margin: 0; padding: 0; flex: 1 1 190px; }
+.mcbi-donut li { display: grid; grid-template-columns: 10px 1fr auto 38px; gap: 8px;
+  align-items: center; font-size: 13px; color: #344054; margin: 6px 0; line-height: 1.3; }
+.mcbi-donut i { width: 10px; height: 10px; border-radius: 50%; }
+.mcbi-donut b, .mcbi-donut em { font-style: normal; text-align: right;
+  font-variant-numeric: tabular-nums; }
+.mcbi-donut b { color: #101828; font-weight: 600; }
+.mcbi-donut em { color: #526070; }
+.mcbi-mine { margin: 12px 0; }
+.mcbi-mine h4 { margin-bottom: 2px !important; }
+.mcbi-table { overflow-x: auto; margin-top: 10px; }
+.mcbi-table table { border: 0 !important; width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
+.mcbi-table th, .mcbi-table td, .mcbi-table tr { border: 0 !important; }
+.mcbi-table tbody tr { border-top: 1px solid #E4E7EC !important; }
+.mcbi-table th { text-align: left; font-weight: 500; font-size: 12px; color: #526070;
+  background: #F8F9FB; padding: 9px 10px; }
+.mcbi-table td { padding: 10px; color: #344054;
+  vertical-align: middle; }
+.mcbi-table a { padding: 0 !important; margin: 0; color: #101828 !important; text-decoration: none; }
+.mcbi-table a:hover { text-decoration: underline; }
+.mcbi-table small { display: block; color: #526070; font-size: 11px; }
+.mcbi-table .mcbi-chip { font-size: 12px; padding: 3px 10px; white-space: nowrap; }
+.mcbi-chip-waste { background: #FBF0DC; color: #8A5300; }
+#mcbi-lang .wrap { flex-wrap: nowrap; }
+#mcbi-lang label { padding: 7px 10px; }
+
+@media (max-width: 640px) {
+  #mcbi-topbar { gap: 8px; }
+  #mcbi-brandbox { flex: 1 1 100%; min-width: 100% !important; padding: 0 !important; }
+  .mcbi-header { flex-wrap: nowrap; gap: 10px; }
+  .mcbi-header img { width: 42px; height: 42px; }
+  .mcbi-brand { min-width: 0; }
+  .mcbi-sub { font-size: 11px; line-height: 1.3; }
+  .mcbi-badge { font-size: 10px; padding: 4px 8px; white-space: nowrap; }
+  #mcbi-open-signin { margin-left: auto; }
+  #mcbi-dash-head > :first-child { flex: 1 1 100%; min-width: 100% !important; }
+  #mcbi-dash-head button { flex: 1 1 auto; }
+  .mcbi-intro h2 { font-size: 22px; }
+  .mcbi-tiles { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mcbi-tile strong { font-size: 19px; margin-top: auto; white-space: nowrap; }
+  .mcbi-dash { grid-template-columns: 1fr; }
+  .mcbi-donut { justify-content: center; }
+  .mcbi-donut ul { flex-basis: 100%; }
+}
+@media (min-width: 1000px) {
+  .mcbi-dash { grid-template-columns: 1fr 1fr; }
+  #mcbi-topbar { justify-content: flex-end; }
+  #mcbi-brandbox { position: fixed; left: 0; top: 0; width: 256px; z-index: 61;
+    pointer-events: none;
+    padding: 0 !important; background: none; border: 0; }
+  .mcbi-header { padding: 20px 20px 0; gap: 10px; }
+  .mcbi-header img { width: 44px; height: 44px; }
+  .mcbi-brand { flex: 1 1 calc(100% - 60px); max-width: calc(100% - 54px); min-width: 0; }
+  .mcbi-title { font-size: 19px; }
+  .mcbi-sub { font-size: 11px; line-height: 1.35; }
+  .mcbi-badge { font-size: 11px; padding: 4px 10px; }
+  #mcbi-tabs > .tab-wrapper { position: fixed; left: 0; top: 0; width: 256px;
+    height: 100vh; box-sizing: border-box; padding: 188px 14px 16px; background: #FFFFFF;
+    border-right: 1px solid #E4E7EC; z-index: 60; margin: 0; display: block; overflow-y: auto; }
+  #mcbi-tabs .tab-container { flex-direction: column; align-items: stretch; width: 100%;
+    height: auto; overflow: visible; gap: 4px; }
+  #mcbi-tabs .tab-container::after { display: none; }
+  /* Gradio measures this hidden copy to decide what goes behind "..." */
+  #mcbi-tabs .tab-container.visually-hidden button { width: 1px; padding: 0; }
+  #mcbi-tabs [role=tab] { display: flex; align-items: center; gap: 12px; height: auto;
+    min-height: 42px; padding: 9px 12px; border-radius: 8px; border: 0; text-align: left;
+    white-space: normal; font-size: 14px; font-weight: 500; color: #344054; line-height: 1.3; }
+  #mcbi-tabs [role=tab]::after { display: none; }
+  #mcbi-tabs [role=tab]:hover { background: #F3F5F7; }
+  #mcbi-tabs [role=tab].selected { background: #E8F5EB; color: #1C6230; font-weight: 600; }
+  #mcbi-tabs [role=tab]::before { content: ""; width: 20px; height: 20px; flex: 0 0 20px;
+    background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat; }
+  #mcbi-tabs [role=tab][data-tab-id=dashboard]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5'/%3E%3C/svg%3E\"); }
+  #mcbi-tabs [role=tab][data-tab-id=find]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l5 5'/%3E%3C/svg%3E\"); }
+  #mcbi-tabs [role=tab][data-tab-id=register]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h14v10H4zM18 11h3v4h-3M11 10.5v5M8.5 13h5'/%3E%3C/svg%3E\"); }
+  #mcbi-tabs [role=tab][data-tab-id=epr]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V10M10 20V4M16 20v-7M21 20H3'/%3E%3C/svg%3E\"); }
+  #mcbi-tabs [role=tab][data-tab-id=second-life]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5'/%3E%3C/svg%3E\"); }
+  #mcbi-tabs [role=tab][data-tab-id=organization]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 21V4h10v17M14 9h6v12M3 21h18M8 8h2M8 12h2M8 16h2'/%3E%3C/svg%3E\"); }
+  #mcbi-tabs [role=tab][data-tab-id=admin]::before { --icon: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4'/%3E%3C/svg%3E\"); }
+}
+"""
+
+# Room for the left menu. Gradio rewrites the selectors in CSS so that they only
+# match inside the page container; rules for the container itself go in <head>.
+LAYOUT_HEAD = """<style>
+@media (min-width: 1000px) {
+  body .gradio-container { padding-left: 256px !important; box-sizing: border-box !important; }
+  body .gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important;
+    padding: 16px 28px 24px !important; box-sizing: border-box !important; }
+}
+@media (max-width: 640px) {
+  body .gradio-container .main.app { padding: 12px 12px 90px !important; }
+}
+</style>"""
 
 # Always use the light design. The colours are made for a light page; in a
 # browser set to dark mode Gradio would turn the text white on light boxes.
@@ -3274,8 +3478,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
     session = gr.State(None)      # the signed-in organization (per browser tab)
     signin_open = gr.State(False)  # is the sign-in panel unfolded?
 
-    with gr.Row(equal_height=True):
-        mk(gr.HTML, {"value": header_html})
+    with gr.Row(equal_height=True, elem_id="mcbi-topbar"):
+        mk(gr.HTML, {"value": header_html}, elem_id="mcbi-brandbox")
         lang = gr.Radio(
             list(LANGUAGES), value=L0, show_label=False, container=False,
             elem_id="mcbi-lang", scale=0, min_width=200
@@ -3308,9 +3512,26 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                             variant="secondary", scale=0, min_width=140,
             elem_id="mv-signout-button")
 
-    with gr.Tabs() as main_tabs:
+    with gr.Tabs(selected="dashboard", elem_id="mcbi-tabs") as main_tabs:
 
-        # ---------- 1. Public lookup (default tab; QR links open here) ----------
+        # ---------- Dashboard (opens first; public counts + own batteries) ----------
+        with mk(gr.Tab, {"label": "tab_dash"}, id="dashboard") as dash_tab:
+            with gr.Row(equal_height=True, elem_id="mcbi-dash-head"):
+                mk(gr.HTML, {"value": intro_html("dash_title", "dash_intro")})
+                dash_button = mk(gr.Button, {"value": "btn_dash"},
+                                 variant="secondary", scale=0, min_width=120,
+                                 elem_id="mv-dash-button")
+                add_new_button = mk(gr.Button, {"value": "btn_add_new"},
+                                    variant="primary", scale=0, min_width=190)
+            dash_out = gr.HTML("")
+            dash_button.click(fn=dashboard_html, inputs=[session, lang],
+                              outputs=dash_out)
+            dash_tab.select(fn=dashboard_html, inputs=[session, lang],
+                            outputs=dash_out)
+            add_new_button.click(fn=lambda: gr.Tabs(selected="register"),
+                                 inputs=[], outputs=main_tabs)
+
+        # ---------- 1. Public lookup (QR links open here) ----------
         with mk(gr.Tab, {"label": "tab_find"}, id="find") as find_tab:
             mk(gr.HTML, {"value": intro_html("find_title", "find_intro")})
             with gr.Row(equal_height=True):
@@ -3341,16 +3562,6 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     inputs=[lookup_id, lookup_link],
                     js=SYNC_URL_JS
                 )
-
-        # ---------- Dashboard (public, counts only) ----------
-        with mk(gr.Tab, {"label": "tab_dash"}, id="dashboard") as dash_tab:
-            mk(gr.HTML, {"value": intro_html("dash_title", "dash_intro")})
-            dash_out = gr.HTML("")
-            dash_button = mk(gr.Button, {"value": "btn_dash"},
-                             variant="secondary", size="sm",
-                elem_id="mv-dash-button")
-            dash_button.click(fn=dashboard_html, inputs=lang, outputs=dash_out)
-            dash_tab.select(fn=dashboard_html, inputs=lang, outputs=dash_out)
 
         # ---------- 2. Registration (needs sign-in) ----------
         with mk(gr.Tab, {"label": "tab_register"}, id="register") as register_tab:
@@ -3935,7 +4146,7 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             fn=sign_in,
             inputs=[acct_email, acct_password, lang],
             outputs=sign_in_outputs
-        )
+        ).then(fn=dashboard_html, inputs=[session, lang], outputs=dash_out)
     signout_button.click(
         fn=sign_out,
         inputs=lang,
@@ -3943,7 +4154,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                  open_signin_button]
     ).then(fn=lambda: False, inputs=[], outputs=signin_open).then(fn=wipe_admin, inputs=[], outputs=admin_wipe).then(
         fn=lambda: ("", "", "", ""), inputs=[],
-        outputs=[sl_market, sl_mine, sl_offer_result, sl_ask_result])
+        outputs=[sl_market, sl_mine, sl_offer_result, sl_ask_result]).then(
+        fn=dashboard_html, inputs=[session, lang], outputs=dash_out)
 
     # ---------- Changing the language ----------
     # Besides the components registered with mk(), a few things depend on
@@ -3976,14 +4188,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             lookup_card, result_card, account_md
         ],
     ).then(fn=None, inputs=lang, js=LANG_URL_JS).then(
-        fn=lambda chosen, html_now: dashboard_html(chosen) if html_now else "",
-        inputs=[lang, dash_out], outputs=dash_out)
+        fn=dashboard_html, inputs=[session, lang], outputs=dash_out)
 
     demo.load(
         fn=load_battery_from_url,
         inputs=[],
-        outputs=[lang, lookup_id, lookup_card, lookup_link]
-    )
+        outputs=[lang, lookup_id, lookup_card, lookup_link, main_tabs]
+    ).then(fn=dashboard_html, inputs=[session, lang], outputs=dash_out)
     # Gradio shows an untouched number box as 0 unless it is reset on load;
     # without this an empty optional field (state of health, carbon ...)
     # would be saved as 0.
@@ -4008,7 +4219,7 @@ port = int(os.getenv("PORT", "10000"))
 app = gr.mount_gradio_app(
     api, demo, path="/",
     ssr_mode=False, pwa=True, css=CSS, theme=THEME,
-    head=FORCE_LIGHT_HEAD + VOICE_HEAD
+    head=LAYOUT_HEAD + FORCE_LIGHT_HEAD + VOICE_HEAD
 )
 
 if __name__ == "__main__":

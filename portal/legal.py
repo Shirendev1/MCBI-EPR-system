@@ -504,10 +504,10 @@ Data Privacy Framework-д, түүнийг ашиглах боломжгүй үе
 }
 
 STYLE = """
-:root { --ink:#15201F; --quiet:#55615F; --line:#D9DEDC; --navy:#0D2253;
+:root { --ink:#15201F; --quiet:#55615F; --line:#D9DEDC; --navy:#1C6230;
   --bg:#FFFFFF; --warn-bg:#FFF4E0; --warn:#7A4A00; }
 @media (prefers-color-scheme: dark) {
-  :root { --ink:#E9EEEC; --quiet:#A9B3B0; --line:#33403D; --navy:#9AA8CC;
+  :root { --ink:#E9EEEC; --quiet:#A9B3B0; --line:#33403D; --navy:#8FD09E;
     --bg:#111716; --warn-bg:#3A2A0A; --warn:#F3C77A; } }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--ink);
