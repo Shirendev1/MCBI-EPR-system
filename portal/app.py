@@ -44,13 +44,17 @@ PORTAL_URL = os.getenv(
 ).rstrip("/")
 
 # Version of the program. N-064 is the COP17 project number, not a version.
-VERSION = "0.65.0"
+VERSION = "0.65.1"
 
 CATEGORIES = ("SLI", "EV", "LMT", "Stationary", "Industrial", "Consumer")
 CHEMISTRIES = ("LFP", "NMC", "NCA", "LCO", "LMO", "Lead-acid", "Other")
 LEVELS = ("SKU", "Batch", "Unit")
 CAPACITY_UNITS = ("Wh", "Ah")
-STATUSES = ("original", "repurposed", "re-used", "remanufactured", "waste")
+STATUSES = ("original", "in_use", "repurposed", "re-used", "remanufactured", "waste")
+# Where the weight comes from. "unknown" means that no weight is stored.
+WEIGHT_SOURCES = ("measured", "manufacturer", "estimated", "unknown")
+# Batteries already in people's hands: origin and date are often unreadable
+ORIGIN_OPTIONAL = ("in_use", "waste")
 ORG_KINDS = ("manufacturer", "importer", "recycler", "repurposer", "other")
 # Economic operator identifier schemes (EN 18219 asks for unique operator
 # identifiers next to product identifiers). The value is checked by format
@@ -124,7 +128,7 @@ TEXT = {
         "ean_info": "The digits under the barcode. They identify the product model, not one battery.",
         "quantity": "Number of batteries (optional)",
         "quantity_info": "How many batteries this record covers. Empty counts as 1. Weight and capacity are for one battery.",
-        "country_info": "Not required for a waste battery",
+        "country_info": "May stay empty for a battery in use or waste if it is not known",
         "err_ean": "The barcode (EAN) is not valid. Enter all 8, 12, 13 or 14 digits under the barcode.",
         "err_quantity": "Enter a whole number from 1 to 10,000,000.",
         "err_form": "Not saved yet. Please correct the marked fields.",
@@ -132,6 +136,16 @@ TEXT = {
         "actor_admin": "MCBI administrator",
         "ev_status_requested": "status change requested",
         "ev_status_request_rejected": "status request rejected",
+        "weight_source": "Where does the weight come from?",
+        "weight_source_info": "If you do not know the weight, choose Unknown and leave it empty.",
+        "err_weight_unknown": "The weight is marked as unknown. Leave it empty or choose where it comes from.",
+        "err_weight_first": "Enter the weight first, then its source.",
+        "no_serial": "No serial number / not known",
+        "no_serial_info": "The battery is identified by its MCBI ID and QR code. No serial number is made up.",
+        "serial_missing": "None / not known",
+        "factory_code": "Factory code (optional)",
+        "factory_code_info": "A code stamped or printed on the battery that may not be a serial number.",
+        "dash_no_weight": "The total weight leaves out {n} batteries whose weight is unknown.",
         "tab_register": "Register",
         "tab_epr": "EPR report",
         "tab_org": "Organization signup",
@@ -258,7 +272,7 @@ TEXT = {
         "level_hint_none": "Select a registration level first; the identification fields depend on it.",
         "level_hint_SKU": "**Model / SKU** — registers a whole model. A model identifier is required.",
         "level_hint_Batch": "**Batch** — registers one production batch. Batch number is required; model is optional.",
-        "level_hint_Unit": "**Individual unit** — registers a single battery. Serial number is required; model and batch are optional.",
+        "level_hint_Unit": "**Individual unit** — registers a single battery. Enter the serial number if the battery has one; model and batch are optional.",
         "id_model": "Model / SKU",
         "id_batch": "Batch number",
         "id_serial": "Serial number",
@@ -266,7 +280,7 @@ TEXT = {
         "country": "Country of manufacture",
         "country_ph": "e.g. Czech Republic, China, South Korea",
         "mfg_date": "Manufacturing month",
-        "mfg_date_info": "Format YYYY-MM",
+        "mfg_date_info": "Format YYYY-MM. May stay empty for a battery in use or waste",
         "lifecycle_status": "Lifecycle status",
         "passport_acc": "Passport details (optional)",
         "carbon": "Carbon footprint, kg CO₂e per kWh",
@@ -374,7 +388,6 @@ TEXT = {
         "err_date": "Manufacturing date must use YYYY-MM, for example 2026-09.",
         "err_need_model": "Model / SKU is required for SKU registrations.",
         "err_need_batch": "Batch number is required for Batch registrations.",
-        "err_need_serial": "Serial number is required for Unit registrations.",
         "err_duplicate_serial": "Serial number {serial} is already registered by your organization (Battery ID {id}).",
         "err_csv_dup_in_file": "Row {n}: serial number {serial} appears more than once in this file.",
         "err_enter_id": "Enter a Battery ID.",
@@ -437,7 +450,7 @@ TEXT = {
         "ean_info": "Баркодын доорх тоо. Энэ нь нэг батарейг биш, бүтээгдэхүүний загварыг таньдаг.",
         "quantity": "Батарейн тоо ширхэг (заавал биш)",
         "quantity_info": "Энэ бүртгэл хэдэн батарейг хамрах вэ. Хоосон бол 1 гэж тооцно. Жин, багтаамжийг нэг батарейгаар бичнэ.",
-        "country_info": "Хаягдал батарейд заавал биш",
+        "country_info": "Ашиглалтад байгаа, хаягдал батарейд тодорхойгүй бол хоосон орхиж болно",
         "err_ean": "Баркод (EAN) буруу байна. Баркодын доорх 8, 12, 13 эсвэл 14 оронтой тоог бүтнээр нь бичнэ үү.",
         "err_quantity": "1-ээс 10,000,000 хүртэлх бүхэл тоо бичнэ үү.",
         "err_form": "Хараахан хадгалагдаагүй. Тэмдэглэсэн талбаруудыг засна уу.",
@@ -445,6 +458,16 @@ TEXT = {
         "actor_admin": "MCBI админ",
         "ev_status_requested": "төлөв өөрчлөх хүсэлт",
         "ev_status_request_rejected": "төлөвийн хүсэлтээс татгалзсан",
+        "weight_source": "Жинг хаанаас авсан бэ?",
+        "weight_source_info": "Жинг мэдэхгүй бол «Тодорхойгүй»-г сонгож, хоосон орхино.",
+        "err_weight_unknown": "Жинг тодорхойгүй гэж сонгосон байна. Жинг хоосон орхих эсвэл эх сурвалжийг нь сонгоно уу.",
+        "err_weight_first": "Эхлээд жинг, дараа нь эх сурвалжийг оруулна уу.",
+        "no_serial": "Серийн дугаар байхгүй / тодорхойгүй",
+        "no_serial_info": "Батарейг MCBI ID, QR кодоор нь танина. Серийн дугаар зохиож үүсгэхгүй.",
+        "serial_missing": "Байхгүй / тодорхойгүй",
+        "factory_code": "Үйлдвэрийн код (заавал биш)",
+        "factory_code_info": "Батарей дээр дарсан эсвэл хэвлэсэн, серийн дугаар мөн эсэх нь тодорхойгүй код.",
+        "dash_no_weight": "Жин нь тодорхойгүй {n} батарей нийт жинд ороогүй.",
         "tab_register": "Бүртгэх",
         "tab_epr": "EPR тайлан",
         "tab_org": "Байгууллага бүртгүүлэх",
@@ -565,7 +588,7 @@ TEXT = {
         "level_hint_none": "Эхлээд бүртгэлийн түвшнээ сонгоно уу. Доорх талбарууд түүнээс хамаарна.",
         "level_hint_SKU": "**Загвараар** — нэг загварыг бүхэлд нь бүртгэнэ. Загварын дугаар заавал.",
         "level_hint_Batch": "**Багцаар** — нэг үйлдвэрлэлийн багцыг бүртгэнэ. Багцын дугаар заавал, загвар нь сонголтоор.",
-        "level_hint_Unit": "**Ширхэгээр** — нэг ширхэг батарейг бүртгэнэ. Серийн дугаар заавал, загвар ба багц сонголтоор.",
+        "level_hint_Unit": "**Ширхэгээр** — нэг ширхэг батарейг бүртгэнэ. Серийн дугаар байвал бичнэ, загвар болон багц заавал биш.",
         "id_model": "Загвар / SKU",
         "id_batch": "Багцын дугаар",
         "id_serial": "Серийн дугаар",
@@ -573,7 +596,7 @@ TEXT = {
         "country": "Үйлдвэрлэсэн улс",
         "country_ph": "ж: Чех, Хятад, Өмнөд Солонгос",
         "mfg_date": "Үйлдвэрлэсэн сар",
-        "mfg_date_info": "ОООО-СС хэлбэрээр",
+        "mfg_date_info": "ОООО-СС хэлбэрээр. Ашиглалтад байгаа, хаягдал батарейд хоосон байж болно",
         "lifecycle_status": "Амьдралын мөчлөг",
         "passport_acc": "Паспортын мэдээлэл (сонголтоор)",
         "carbon": "Нүүрстөрөгчийн ул мөр, кг CO₂e/кВт·цаг",
@@ -677,7 +700,6 @@ TEXT = {
         "err_date": "Огноог ОООО-СС хэлбэрээр бичнэ үү, жишээ нь 2026-09.",
         "err_need_model": "Загвараар бүртгэхэд загварын дугаар заавал.",
         "err_need_batch": "Багцаар бүртгэхэд багцын дугаар заавал.",
-        "err_need_serial": "Ширхэгээр бүртгэхэд серийн дугаар заавал.",
         "err_duplicate_serial": "{serial} серийн дугаартай батарейг танай байгууллага аль хэдийн бүртгэсэн байна (Батарейн ID {id}).",
         "err_csv_dup_in_file": "{n}-р мөр: {serial} серийн дугаар энэ файлд нэгээс олон удаа орсон байна.",
         "err_enter_id": "Батарейн ID оруулна уу.",
@@ -724,6 +746,7 @@ CHEMISTRY_NAMES = {
 STATUS_NAMES = {
     "en": {
         "original": "Original",
+        "in_use": "In use",
         "repurposed": "Repurposed",
         "re-used": "Re-used",
         "remanufactured": "Remanufactured",
@@ -731,11 +754,18 @@ STATUS_NAMES = {
     },
     "mn": {
         "original": "Шинэ",
+        "in_use": "Ашиглалтад байгаа",
         "repurposed": "Өөр зориулалтад шилжүүлсэн",
         "re-used": "Дахин ашигласан",
         "remanufactured": "Дахин үйлдвэрлэсэн",
         "waste": "Хаягдал",
     },
+}
+WEIGHT_SOURCE_NAMES = {
+    "en": {"measured": "Measured", "manufacturer": "From the manufacturer",
+           "estimated": "Estimated", "unknown": "Unknown"},
+    "mn": {"measured": "Бодитоор хэмжсэн", "manufacturer": "Үйлдвэрлэгчийн мэдээллээр",
+           "estimated": "Ойролцоолсон", "unknown": "Тодорхойгүй"},
 }
 LEVEL_NAMES = {
     "en": {"SKU": "Model (SKU)", "Batch": "Batch", "Unit": "Individual unit"},
@@ -785,6 +815,8 @@ FIELD_LABELS = {
     "brand": {"en": "Brand", "mn": "Брэнд"},
     "ean": {"en": "Product barcode (EAN)", "mn": "Бүтээгдэхүүний баркод (EAN)"},
     "quantity": {"en": "Number of batteries", "mn": "Батарейн тоо ширхэг"},
+    "factory_code": {"en": "Factory code", "mn": "Үйлдвэрийн код"},
+    "weight_source": {"en": "Source of the weight", "mn": "Жингийн эх сурвалж"},
     "passport_required": {"en": "Battery passport required", "mn": "Батарейн паспорт шаардлагатай эсэх"},
     "registered_at": {"en": "Registered", "mn": "Бүртгэсэн"},
 }
@@ -804,6 +836,7 @@ EDITABLE_COLUMNS = (
     "serial_number", "country", "manufacture_date", "carbon_footprint",
     "recycled_content_pct", "state_of_health_pct", "manufacturer_address",
     "name", "brand", "ean", "quantity",
+    "factory_code", "weight_source",
 )
 # What an organization may correct on its own batteries. The status, the
 # registered organization and the registration level stay with the admin.
@@ -864,6 +897,14 @@ def chemistry_choices(lang):
 
 def status_choices(lang):
     return [(status_name(lang, s), s) for s in STATUSES]
+
+
+def weight_source_name(lang, code):
+    return WEIGHT_SOURCE_NAMES[lang].get(code, code)
+
+
+def weight_source_choices(lang):
+    return [(weight_source_name(lang, c), c) for c in WEIGHT_SOURCES]
 
 
 def level_choices(lang):
@@ -1053,7 +1094,7 @@ NUMERIC_RULES = {
 TEXT_LIMITS = {
     "company": 200, "country": 100, "model_id": 100, "batch_number": 100,
     "serial_number": 100, "manufacturer_address": 300,
-    "name": 150, "brand": 100,
+    "name": 150, "brand": 100, "factory_code": 100,
 }
 DATE_PATTERN = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -1080,6 +1121,18 @@ def clean_ean(raw, lang):
     if (10 - total % 10) % 10 != int(value[-1]):
         raise InputError(t(lang, "err_ean"))
     return value
+
+
+# What people write when there is no serial number. Stored as it is, such a
+# word would look like a real serial number and block the next battery.
+NOT_A_SERIAL = {"-", "--", "?", "n/a", "na", "none", "no", "unknown", "missing",
+                "no serial", "no serial number", "байхгүй", "тодорхойгүй", "үгүй",
+                "není", "neznámé"}
+
+
+def clean_serial(raw, lang):
+    value = clean_text(raw, "serial_number", lang)
+    return "" if value.lower().strip(" .") in NOT_A_SERIAL else value
 
 
 def clean_quantity(raw, lang):
@@ -1159,23 +1212,34 @@ def clean_battery(data, lang):
             **NUMERIC_RULES[column]))
         for column in NUMERIC_RULES
     }
+    # An unknown weight stays empty; it is never filled with a guess
+    weight_source = None
+    if data.get("weight_source") or data.get("from_form"):
+        weight_source = grab("weight_source",
+                             lambda: choice("weight_source", WEIGHT_SOURCES))
+    if weight_source == "unknown":
+        errors.pop("weight", None)
+        if data.get("weight") not in (None, ""):
+            errors["weight"] = t(lang, "err_weight_unknown")
     if unit == "Ah" and numbers["voltage"] is None and "voltage" not in errors:
         errors["voltage"] = t(lang, "err_voltage_required")
 
     texts = {
         column: grab(column, lambda column=column: clean_text(
             data.get(column), column, lang), "")
-        for column in ("model_id", "batch_number", "serial_number",
-                       "manufacturer_address", "name", "brand")
+        for column in ("model_id", "batch_number",
+                       "manufacturer_address", "name", "brand", "factory_code")
     }
-    # Collected waste batteries often have no readable origin, date or
-    # serial number. For status "waste" these may be left empty; the
-    # country is then stored as "Unknown" rather than guessed.
-    is_waste = status == "waste"
+    texts["serial_number"] = "" if data.get("no_serial") else grab(
+        "serial_number", lambda: clean_serial(data.get("serial_number"), lang), "")
+    # Batteries in use and waste batteries often have no readable origin or
+    # date. These may then be left empty; the country is stored as "Unknown"
+    # rather than guessed.
+    origin_optional = status in ORIGIN_OPTIONAL
     country = grab("country", lambda: clean_text(
-        data.get("country"), "country", lang, required=not is_waste)) or "Unknown"
+        data.get("country"), "country", lang, required=not origin_optional)) or "Unknown"
     manufacture_date = (data.get("manufacture_date") or "").strip()
-    if not manufacture_date and not is_waste:
+    if not manufacture_date and not origin_optional:
         errors["manufacture_date"] = t(lang, "err_required",
                                        label=t(lang, "mfg_date"))
     elif manufacture_date and not DATE_PATTERN.fullmatch(manufacture_date):
@@ -1190,11 +1254,8 @@ def clean_battery(data, lang):
         errors.setdefault("model_id", t(lang, "err_need_model"))
     if granularity == "Batch" and not texts["batch_number"]:
         errors.setdefault("batch_number", t(lang, "err_need_batch"))
-    if granularity == "Unit" and not texts["serial_number"]:
-        # A waste battery without a readable serial is still identified by
-        # its model and by the Battery ID and QR label the portal issues.
-        if not (is_waste and texts["model_id"]):
-            errors.setdefault("serial_number", t(lang, "err_need_serial"))
+    # A single battery without a serial number is identified by the Battery
+    # ID and QR label the portal issues. No serial number is ever made up.
     ean = grab("ean", lambda: clean_ean(data.get("ean"), lang))
     # One record of a single battery is always one battery
     quantity = None if granularity == "Unit" else grab(
@@ -1218,6 +1279,8 @@ def clean_battery(data, lang):
         "manufacturer_address": texts["manufacturer_address"] or None,
         "name": texts["name"] or None, "brand": texts["brand"] or None,
         "ean": ean, "quantity": quantity,
+        "factory_code": texts["factory_code"] or None,
+        "weight_source": weight_source,
     }
 
 
@@ -1233,7 +1296,7 @@ def required_text(value, label, lang):
 LEVEL_FIELDS = {
     "SKU": {"model_id": True},
     "Batch": {"model_id": False, "batch_number": True},
-    "Unit": {"model_id": False, "batch_number": False, "serial_number": True},
+    "Unit": {"model_id": False, "batch_number": False, "serial_number": False},
 }
 ID_KEYS = {
     "model_id": "id_model",
@@ -1265,6 +1328,7 @@ def id_field_updates(level, lang):
     # One battery is one battery; only a model or a batch has a quantity
     updates.append(gr.update(visible=True) if level in ("SKU", "Batch")
                    else gr.update(visible=False, value=None))
+    updates.append(gr.update(visible=level == "Unit", value=False))
     return updates
 
 
@@ -1277,7 +1341,8 @@ BATTERY_COLUMNS = (
     "capacity_unit", "voltage", "capacity_kwh", "granularity", "model_id",
     "batch_number", "serial_number", "country", "manufacture_date", "status",
     "carbon_footprint", "recycled_content_pct", "state_of_health_pct",
-    "manufacturer_address", "name", "brand", "ean", "quantity", "organization_id",
+    "manufacturer_address", "name", "brand", "ean", "quantity",
+    "factory_code", "weight_source", "organization_id",
 )
 
 
@@ -1441,8 +1506,8 @@ def insert_battery(cur, org, c):
             batch_number, serial_number, country, manufacture_date, status,
             carbon_footprint, recycled_content_pct, state_of_health_pct,
             manufacturer_address, name, brand, ean, quantity,
-            organization_id
-        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            factory_code, weight_source, organization_id
+        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
     """, (
         battery_id, org["name"], c["category"], c["chemistry"], c["weight"],
         c["capacity"], c["capacity_unit"], c["voltage"], c["capacity_kwh"],
@@ -1450,7 +1515,8 @@ def insert_battery(cur, org, c):
         c["serial_number"], c["country"], c["manufacture_date"], c["status"],
         c["carbon_footprint"], c["recycled_content_pct"],
         c["state_of_health_pct"], c["manufacturer_address"], c["name"],
-        c["brand"], c["ean"], c["quantity"], org["id"]
+        c["brand"], c["ean"], c["quantity"], c["factory_code"],
+        c["weight_source"], org["id"]
     ))
     log_event(cur, battery_id, "registered", new=c["status"], org=org)
     return battery_id
@@ -1550,7 +1616,8 @@ FIELD_ACCESS = {
     "weight": "interest", "capacity": "interest", "capacity_unit": "interest",
     "voltage": "interest", "state_of_health_pct": "interest",
     "name": "interest", "brand": "interest", "ean": "interest",
-    "quantity": "interest",
+    "quantity": "interest", "factory_code": "interest",
+    "weight_source": "interest",
 }
 LEVEL_RANK = {"public": 0, "interest": 1, "authority": 2}
 
@@ -1561,11 +1628,13 @@ JSON_GROUPS = {
         "passport_required", "company", "manufacturer_address",
         "granularity", "model_id", "batch_number", "serial_number",
         "country", "manufacture_date", "name", "brand", "ean", "quantity",
+        "factory_code",
     ),
     "carbonFootprint": ("carbon_footprint",),
     "circularity": ("recycled_content_pct",),
     "performanceAndDurability": (
         "capacity", "capacity_unit", "capacity_kwh", "voltage", "weight",
+        "weight_source",
         "state_of_health_pct",
     ),
 }
@@ -1580,6 +1649,7 @@ JSON_NAMES = {
     "capacity_kwh": "energyKwh", "capacity_unit": "capacityUnit",
     "state_of_health_pct": "stateOfHealthPercent", "voltage": "nominalVoltageV",
     "granularity": "registrationLevel", "weight": "weightKg",
+    "weight_source": "weightSource", "factory_code": "factoryCode",
 }
 
 
@@ -1731,6 +1801,13 @@ def public_card(b, lang):
 """
 
 
+def weight_text(weight, source, lang):
+    if weight is None:
+        return weight_source_name(lang, "unknown")
+    return (f"{fmt_number(weight)} {t(lang, 'kg')}"
+            + (f" ({weight_source_name(lang, source).lower()})" if source else ""))
+
+
 def private_card(values, qr_image, lang, fresh=True):
     qr = image_data_uri(qr_image)
     kwh = values.get("capacity_kwh")
@@ -1740,10 +1817,13 @@ def private_card(values, qr_image, lang, fresh=True):
         (field_label(lang, "brand"), values.get("brand")),
         (field_label(lang, "ean"), values.get("ean")),
         (field_label(lang, "quantity"), values.get("quantity")),
-        (t(lang, "serial"), values["serial_number"]),
+        (field_label(lang, "factory_code"), values.get("factory_code")),
+        (t(lang, "serial"), values["serial_number"] or (
+            t(lang, "serial_missing") if values["granularity"] == "Unit" else None)),
         (t(lang, "model"), values["model_id"]),
         (t(lang, "batch"), values["batch_number"]),
-        (t(lang, "weight_word"), f"{fmt_number(values['weight'])} {t(lang, 'kg')}"),
+        (t(lang, "weight_word"), weight_text(
+            values["weight"], values.get("weight_source"), lang)),
         (t(lang, "voltage_word"), f"{fmt_number(values['voltage'])} V" if values.get("voltage") else None),
         (t(lang, "energy_word"), f"{fmt_number(kwh)} kWh" if kwh is not None else None),
         (t(lang, "passport_word"), passport_text(lang, passport_required(values["category"], kwh))),
@@ -1928,7 +2008,7 @@ def register_battery(
     session, category, chemistry, weight, capacity, capacity_unit, voltage,
     granularity, model_id, batch_number, serial_number, country,
     manufacture_date, status, carbon, recycled, soh, address,
-    name, brand, ean, quantity, lang
+    name, brand, ean, quantity, factory_code, weight_source, no_serial, lang
 ):
     """Returns the result card, the form boxes, the form message and one
     message per field. Problems are shown in the form, not in a pop-up."""
@@ -1947,6 +2027,8 @@ def register_battery(
             "carbon_footprint": carbon, "recycled_content_pct": recycled,
             "state_of_health_pct": soh, "manufacturer_address": address,
             "name": name, "brand": brand, "ean": ean, "quantity": quantity,
+            "factory_code": factory_code, "weight_source": weight_source,
+            "no_serial": no_serial, "from_form": True,
         }, lang)
     except InputError as error:
         return register_problem(t(lang, "err_form"), error.errors)
@@ -1993,6 +2075,7 @@ ERROR_FIELDS = (
     "model_id", "batch_number", "serial_number", "name", "brand", "ean",
     "quantity", "country", "manufacture_date", "carbon_footprint",
     "recycled_content_pct", "state_of_health_pct", "manufacturer_address",
+    "factory_code", "weight_source",
 )
 
 
@@ -2019,12 +2102,14 @@ def reset_registration_results():
 def clear_battery_fields():
     # order: category, chemistry, weight, capacity, unit, voltage, level,
     # model, batch, serial, country, date, status, carbon, recycled, soh,
-    # address, name, brand, ean, quantity
+    # address, name, brand, ean, quantity,
+    # factory code, source of the weight, "no serial number"
     return (
         None, None, None, None, "Wh", None,
         None, "", "", "",
         "", "", "original", None, None, None, "",
-        "", "", "", None
+        "", "", "", None,
+        "", None, False
     )
 
 
@@ -2038,6 +2123,7 @@ CSV_COLUMNS = (
     "country", "manufacture_date", "status", "carbon_footprint",
     "recycled_content_pct", "state_of_health_pct", "manufacturer_address",
     "name", "brand", "ean", "quantity",
+    "factory_code", "weight_source",
 )
 CSV_TO_FIELD = {
     "weight_kg": "weight", "voltage_v": "voltage", "level": "granularity",
@@ -2051,7 +2137,7 @@ CSV_REQUIRED = ("category", "chemistry", "weight_kg", "capacity", "level",
 CSV_EXAMPLE = (
     "EV", "NMC", "450", "75000", "Wh", "", "Unit", "Model-X", "",
     "SN-0001", "Czech Republic", "2026-09", "original", "", "", "", "",
-    "", "", "", "",
+    "", "", "", "", "", "manufacturer",
 )
 
 
@@ -2138,7 +2224,7 @@ def bulk_register(session, file_path, lang):
         for field, options in (
             ("category", CATEGORIES), ("chemistry", CHEMISTRIES),
             ("granularity", LEVELS), ("capacity_unit", CAPACITY_UNITS),
-            ("status", STATUSES),
+            ("status", STATUSES), ("weight_source", WEIGHT_SOURCES),
         ):
             given = data.get(field, "")
             data[field] = next(
@@ -2203,6 +2289,7 @@ EXPORT_HEADER = (
     "batch_number", "serial_number", "country", "manufacture_date", "status",
     "carbon_footprint", "recycled_content_pct", "state_of_health_pct",
     "manufacturer_address", "name", "brand", "ean", "quantity",
+    "factory_code", "weight_source",
     "registered_at", "link",
 )
 
@@ -2224,6 +2311,7 @@ def export_rows(where, params):
          b["carbon_footprint"], b["recycled_content_pct"],
          b["state_of_health_pct"], b["manufacturer_address"],
          b["name"], b["brand"], b["ean"], b["quantity"],
+         b["factory_code"], b["weight_source"],
          local_time(b["registered_at"]), record_link(b["id"]))
         for b in records if b
     ]
@@ -2411,7 +2499,7 @@ def my_batteries_html(cur, org, lang):
             + (f'<small>{esc(bid)}</small>' if model else "")
             + f'</td><td>{esc(category_name(lang, category) if category else None)}</td>'
             f'<td>{esc(chemistry_name(lang, chemistry) if chemistry else None)}</td>'
-            f'<td>{fmt_number(weight)} {t(lang, "kg")}</td>'
+            f'<td>{fmt_number(weight) + " " + t(lang, "kg") if weight is not None else "—"}</td>'
             f'<td>{fmt_number(kwh) + " kWh" if kwh is not None else "—"}</td>'
             f'<td>{esc(str(local_time(when))[:10])}</td>'
             f'<td><span class="mcbi-chip mcbi-chip-{esc(status)}">'
@@ -2432,6 +2520,9 @@ def dashboard_html(org, lang):
             total, kwh, kg = cur.fetchone()
             cur.execute("SELECT COUNT(*) FROM organizations WHERE approved")
             orgs = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(SUM(COALESCE(quantity,1)),0) FROM batteries "
+                        "WHERE weight IS NULL")
+            no_weight = cur.fetchone()[0]
             cur.execute("SELECT COUNT(*) FROM second_life_offers WHERE active")
             offers = cur.fetchone()[0]
             groups = {}
@@ -2481,7 +2572,9 @@ def dashboard_html(org, lang):
     )
     return (f'<div class="mcbi-tiles">{tiles}</div>'
             f'<div class="mcbi-dash">{boxes}</div>{mine}'
-            f'<p class="mcbi-small">{updated}</p>')
+            + (f'<p class="mcbi-small">{t(lang, "dash_no_weight", n=no_weight)}</p>'
+               if no_weight else "")
+            + f'<p class="mcbi-small">{updated}</p>')
 
 
 # ======================================================================
@@ -3019,6 +3112,8 @@ def event_text(event, lang):
             return "—"
         if kind == "edited" and ": " in value:
             column, _, rest = value.partition(": ")
+            if column == "weight_source":
+                rest = weight_source_name(lang, rest)
             return f"{field_label(lang, column)}: {rest}" if column in FIELD_LABELS else value
         if value in STATUSES:
             return status_name(lang, value)
@@ -3057,6 +3152,7 @@ ENUM_FIELDS = {
     "chemistry": CHEMISTRIES,
     "granularity": LEVELS,
     "capacity_unit": CAPACITY_UNITS,
+    "weight_source": WEIGHT_SOURCES,
 }
 
 
@@ -3077,9 +3173,11 @@ def clean_column(column, raw, lang):
         return raw
     if column == "ean":
         return clean_ean(raw, lang)
+    if column == "serial_number":
+        return clean_serial(raw, lang)
     if column == "quantity":
         return clean_quantity(raw, lang)
-    if column in ("manufacturer_address", "name", "brand"):
+    if column in ("manufacturer_address", "name", "brand", "factory_code"):
         return clean_text(raw, column, lang) or None
     return clean_text(raw, column, lang, required=column in ("company", "country"))
 
@@ -3087,6 +3185,27 @@ def clean_column(column, raw, lang):
 def edit_event_values(column, old, new):
     return (f"{column}: {old if old is not None else '—'}",
             f"{column}: {new if new is not None else '—'}")
+
+
+def linked_changes(b, column, value, lang):
+    """A weight and its source must agree: {column: value} to change as well."""
+    if column == "weight_source":
+        if value == "unknown":
+            return {"weight": None} if b["weight"] is not None else {}
+        if b["weight"] is None:
+            raise InputError(t(lang, "err_weight_first"))
+    if column == "weight" and b["weight_source"] == "unknown":
+        return {"weight_source": None}
+    return {}
+
+
+def save_change(cur, b, column, value, reason, lang, org=None):
+    """Store a correction, what must follow from it, and their history."""
+    changes = {**linked_changes(b, column, value, lang), column: value}
+    for name, new in changes.items():
+        save_column(cur, b, name, new, lang)
+        log_event(cur, b["id"], "edited", *edit_event_values(name, b[name], new),
+                  reason, org=org)
 
 
 def save_column(cur, b, column, value, lang):
@@ -3134,9 +3253,10 @@ def edit_battery(battery_id, column, new_value, reason, admin_key, lang):
                 if old_value == new_value or str(old_value) == str(new_value):
                     return t(lang, "msg_no_change")
 
-                save_column(cur, b, column, new_value, lang)
-                log_event(cur, battery_id, "edited",
-                          *edit_event_values(column, old_value, new_value), reason)
+                try:
+                    save_change(cur, b, column, new_value, reason, lang)
+                except InputError as error:
+                    raise gr.Error(str(error))
 
     return t(lang, "msg_edited", column=field_label(lang, column),
              old=old_value if old_value is not None else "—",
@@ -3149,7 +3269,7 @@ def edit_battery(battery_id, column, new_value, reason, admin_key, lang):
 
 PAGE_SIZE = 20
 SEARCH_COLUMNS = ("id", "name", "brand", "model_id", "serial_number",
-                  "batch_number", "ean")
+                  "batch_number", "ean", "factory_code")
 
 
 def search_where(org_id, text, chemistry, status):
@@ -3214,7 +3334,7 @@ def mine_list(session, text, chemistry, status, page, lang):
             f'<tr><td><strong>{esc(title)}</strong><small>{esc(bid)}</small></td>'
             f'<td class="mcbi-wide">{esc(category_name(lang, category) if category else None)}</td>'
             f'<td class="mcbi-wide">{esc(chemistry_name(lang, chem) if chem else None)}</td>'
-            f'<td class="mcbi-wide">{fmt_number(weight) if weight is not None else "—"} {t(lang, "kg")}'
+            f'<td class="mcbi-wide">{fmt_number(weight) + " " + t(lang, "kg") if weight is not None else "—"}'
             + (f' × {quantity}' if quantity and quantity > 1 else "") + '</td>'
             f'<td class="mcbi-wide">{fmt_number(kwh) + " kWh" if kwh is not None else "—"}</td>'
             f'<td class="mcbi-wide">{esc(str(local_time(when))[:10])}</td>'
@@ -3295,7 +3415,8 @@ def field_editor(session, battery_id, column, lang):
     except (InputError, gr.Error) as error:
         return hidden, hidden, error_html(getattr(error, "message", None) or str(error))
     if column in ENUM_FIELDS:
-        choices = {"category": category_choices, "chemistry": chemistry_choices}.get(column)
+        choices = {"category": category_choices, "chemistry": chemistry_choices,
+                   "weight_source": weight_source_choices}.get(column)
         return hidden, gr.update(
             visible=True, value=value, label=field_label(lang, column),
             choices=choices(lang) if choices else list(ENUM_FIELDS[column])), ""
@@ -3327,13 +3448,12 @@ def save_mine(session, battery_id, column, text, picked, reason, lang):
                 if old == value or (old in (None, "") and value in (None, "")):
                     return ok_html(t(lang, "msg_no_change")), keep, keep
                 # The whole record must still be valid after the correction
+                changed = {**linked_changes(b, column, value, lang), column: value}
                 try:
-                    clean_battery(dict(b, **{column: value}), lang)
+                    clean_battery(dict(b, **changed), lang)
                 except InputError as error:
                     raise InputError(error.errors.get(column) or str(error))
-                save_column(cur, b, column, value, lang)
-                log_event(cur, battery_id, "edited",
-                          *edit_event_values(column, old, value), reason[:500], org=org)
+                save_change(cur, b, column, value, reason[:500], lang, org=org)
                 details = detail_html(cur, fetch_battery(cur, battery_id), lang)
     except psycopg2.errors.UniqueViolation:
         return error_html(t(lang, "err_duplicate_serial", serial=text, id="?")), keep, keep
@@ -4002,6 +4122,8 @@ p.mcbi-ok-text::before { content: "✓ "; }
 # match inside the page container; rules for the container itself go in <head>.
 LAYOUT_HEAD = """<style>
 @media (min-width: 1000px) {
+  /* nothing is wider than the page; no empty sideways scroll bar */
+  html, body { overflow-x: clip; }
   body .gradio-container { padding-left: 256px !important; box-sizing: border-box !important; }
   body .gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important;
     padding: 16px 28px 24px !important; box-sizing: border-box !important; }
@@ -4209,6 +4331,16 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                         weight = mk(gr.Number, {"label": required("weight_kg")},
                                     value=None,
                             elem_id="mv-weight")
+                with field_box("weight_source"):
+                    weight_source = mk(
+                        gr.Radio, {"label": required("weight_source"),
+                                   "info": "weight_source_info",
+                                   "choices": weight_source_choices},
+                        value=None, elem_id="mv-weight-source")
+                weight_source.change(
+                    fn=lambda source: gr.update(interactive=False, value=None)
+                    if source == "unknown" else gr.update(interactive=True),
+                    inputs=weight_source, outputs=weight)
                 with gr.Row():
                     with field_box("capacity"):
                         capacity = mk(gr.Number, {"label": required("capacity")},
@@ -4253,6 +4385,13 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                             label=id_label(L0, "serial_number", None), visible=False,
                             elem_id="mv-serial-number"
                         )
+                    no_serial = mk(
+                        gr.Checkbox, {"label": "no_serial", "info": "no_serial_info"},
+                        value=False, visible=False, elem_id="mv-no-serial")
+                    no_serial.change(
+                        fn=lambda missing: gr.update(interactive=False, value="")
+                        if missing else gr.update(interactive=True),
+                        inputs=no_serial, outputs=serial_number)
 
                 with gr.Row():
                     with field_box("name"):
@@ -4263,6 +4402,12 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     with field_box("ean"):
                         ean = mk(gr.Textbox, {"label": "ean", "info": "ean_info"},
                                  elem_id="mv-ean")
+                    with field_box("factory_code"):
+                        factory_code = mk(
+                            gr.Textbox, {"label": "factory_code",
+                                         "info": "factory_code_info"},
+                            elem_id="mv-factory-code")
+                with gr.Row():
                     with field_box("quantity"):
                         quantity = mk(
                             gr.Number, {"label": "quantity", "info": "quantity_info"},
@@ -4272,7 +4417,7 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     fn=id_field_updates,
                     inputs=[granularity, lang],
                     outputs=[model_id, batch_number, serial_number,
-                             level_hint_box, quantity]
+                             level_hint_box, quantity, no_serial]
                 )
 
             with gr.Column(elem_classes="mcbi-card"):
@@ -4354,14 +4499,15 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                 category, chemistry, weight, capacity, capacity_unit, voltage,
                 granularity, model_id, batch_number, serial_number,
                 country, manufacture_date, status, carbon, recycled, soh,
-                address, name, brand, ean, quantity
+                address, name, brand, ean, quantity,
+                factory_code, weight_source, no_serial
             ]
             error_slots = [form_message] + [ERROR_SLOTS[f] for f in ERROR_FIELDS]
             field_of = dict(zip(ERROR_FIELDS, [
                 category, chemistry, weight, capacity, voltage, granularity,
                 model_id, batch_number, serial_number, name, brand, ean,
                 quantity, country, manufacture_date, carbon, recycled, soh,
-                address]))
+                address, factory_code, weight_source]))
             # A message disappears as soon as its field is corrected
             for field, box in field_of.items():
                 edited(box)(fn=None, js="() => ['', '']",

@@ -69,7 +69,7 @@ def test_required_fields(orgs, register, sql, field, form):
 
 @pytest.mark.parametrize("level, given, wrong", [
     ("SKU", {}, "model_id"), ("Batch", {}, "batch_number"),
-    ("Unit", {"serial_number": ""}, "serial_number"),
+    ("Unit", {"serial_number": ""}, None),      # optional since v0.65.1
     ("SKU", {"model_id": "M"}, None), ("Batch", {"batch_number": "B"}, None),
     ("Unit", {}, None)])
 def test_registration_levels(orgs, register, sql, level, given, wrong):
@@ -113,7 +113,7 @@ def test_old_and_new_csv(app, orgs, sql, tmp_path):
     table = zipfile.ZipFile(archive).read("registered.csv").decode("utf-8-sig")
     assert next(csv.DictReader(io.StringIO(table)))["battery_id"].startswith("MCBI-")
     new = write(tmp_path, app, app.CSV_COLUMNS,
-                ROW[:9] + ["C-2"] + ROW[10:] + ["N", "Starline", "8592808004370", ""])
+                ROW[:9] + ["C-2"] + ROW[10:] + ["N", "Starline", "8592808004370", "", "", ""])
     assert app.bulk_register(orgs[0], new, "en")[1]
     assert sql("SELECT brand FROM batteries ORDER BY serial_number") == [(None,), ("Starline",)]
     assert app.bulk_register(orgs[0], app.csv_template("en"), "en")[1]

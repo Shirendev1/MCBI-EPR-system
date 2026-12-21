@@ -73,7 +73,10 @@ Fields follow the categories used in the **EU Battery Regulation (EU) 2023/1542*
 | Manufacturing / Үйлдвэрлэл | Country, date (YYYY-MM) |
 | Name, brand, EAN / Нэр, брэнд, баркод | Optional. The EAN identifies the product model, not one battery / Заавал биш. EAN нь загварыг таньдаг |
 | Quantity / Тоо ширхэг | For `SKU` and `Batch` records; empty counts as 1 / Хоосон бол 1 |
-| Lifecycle status / Төлөв | `original`, `re-used`, `repurposed`, `remanufactured`, `waste` |
+| Serial number / Серийн дугаар | Optional; never made up / Заавал биш, зохиож үүсгэхгүй |
+| Factory code / Үйлдвэрийн код | A code that may not be a serial number / Серийн дугаар мөн эсэх нь тодорхойгүй код |
+| Weight source / Жингийн эх сурвалж | `measured`, `manufacturer`, `estimated`, `unknown` |
+| Lifecycle status / Төлөв | `original`, `in_use`, `re-used`, `repurposed`, `remanufactured`, `waste` |
 
 ---
 

@@ -90,7 +90,7 @@ def test_energy_follows_a_corrected_capacity(app, orgs, register, sql):
 
 @pytest.mark.parametrize("column, text, reason", [
     ("weight", "-1", "x"), ("weight", "abc", "x"), ("weight", "5", ""),
-    ("state_of_health_pct", "101", "x"), ("serial_number", "", "x"),
+    ("state_of_health_pct", "101", "x"), ("weight_source", "guess", "x"),
     ("voltage", "", "x"), ("ean", "123", "x"), ("status", "waste", "x"),
     ("company", "Other", "x"), ("granularity", "SKU", "x"),
     ("organization_id", "2", "x"), ("id", "MCBI-1", "x"),
@@ -106,9 +106,9 @@ def test_wrong_correction_changes_nothing(app, orgs, register, sql, column, text
 # ---------- TC-065-05 messages under the fields ----------
 def test_every_wrong_field_has_its_own_message(app, orgs, register, sql):
     bid, message, errors = register(orgs[0], category=None, weight=-5, voltage=None,
-                                    serial_number="", soh=101, manufacture_date="2026")
+                                    ean="1", soh=101, manufacture_date="2026")
     assert bid is None and "mcbi-err-text" in message
-    assert set(errors) == {"category", "weight", "voltage", "serial_number",
+    assert set(errors) == {"category", "weight", "voltage", "ean",
                            "state_of_health_pct", "manufacture_date"}
     assert sql("SELECT count(*) FROM batteries") == [(0,)]
 

@@ -1,4 +1,4 @@
-"""Browser check of v0.65 (Playwright) in Mongolian on a computer and in English
+"""Browser check of v0.65.x (Playwright) in Mongolian on a computer and in English
 on a phone. Needs a portal on localhost with ADMIN_KEY=localtest, a TEST database,
 and an approved organization t@example.com / testpass12345 with 25 batteries
 (serial numbers SN-0 to SN-24). Never run it against the live portal.
@@ -46,7 +46,7 @@ with sync_playwright() as p:
     for sel in('#mv-category input','#mv-chemistry input'): g.locator(sel).first.click();W(300);g.locator('[role=option]').first.click();W(300)
     g.fill('#mv-capacity input','600');g.locator('#mv-granularity label').nth(1).click();W();ok(T+'quantity box for a batch',g.locator('#mv-quantity:visible').count()==1)
     f=lambda i,x:g.locator('#'+i).locator('input,textarea').first.fill(x)
-    f('mv-batch-number','B-'+lang);f('mv-country','Czech Republic');f('mv-manufacture-date','2026-09');f('mv-ean','8592808004370');f('mv-brand','Demo');f('mv-quantity','10');g.click('#mv-register-button');W(3500)
+    f('mv-batch-number','B-'+lang);f('mv-country','Czech Republic');f('mv-manufacture-date','2026-09');f('mv-ean','8592808004370');f('mv-brand','Demo');f('mv-quantity','10');g.locator('#mv-weight-source label').nth(2).click();W(500);g.click('#mv-register-button');W(3500)
     ok(T+'registered; no messages left',g.locator('.mcbi-success:visible').count()==1 and g.locator('.mcbi-err-text:visible').count()==0);ok(T+'form emptied',g.locator('#mv-ean').locator('input,textarea').first.input_value()=='')
     g.screenshot(path=D+f'{lang}_done.png',full_page=True)
     g.click('#mcbi-lang input[value='+('en' if mn else 'mn')+']');W(4000);txt=g.locator('#mcbi-tabs').inner_text();ok(T+'language switch',('Register a battery' if mn else 'Батарей бүртгэх') in txt)

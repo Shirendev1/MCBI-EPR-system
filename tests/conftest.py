@@ -66,7 +66,7 @@ BASE = dict(category="SLI", chemistry="Lead-acid", weight=20, capacity=95,
             batch_number="", serial_number="SN-1", country="Czech Republic",
             manufacture_date="2026-01", status="original", carbon=None,
             recycled=None, soh=None, address="", name="", brand="", ean="",
-            quantity=None)
+            quantity=None, factory_code="", weight_source="measured", no_serial=False)
 
 
 @pytest.fixture
