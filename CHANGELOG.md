@@ -3,7 +3,7 @@
 N-064 нь MCBI төслийн COP17 дугаар. Програмын хувилбарыг тусад нь дугаарлана.
 N-064 is the COP17 project number. Program versions are numbered separately.
 
-## v0.65.0 (not deployed yet / хараахан гаргаагүй)
+## v0.65.0 (2026-12-21)
 
 ### Нэмсэн / Added
 - «Миний батарей» хуудас: бүх батарейн жагсаалт, хуудас бүрт 20.
