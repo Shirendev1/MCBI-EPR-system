@@ -4,3 +4,5 @@
 .env.*
 # Keep the example file tracked
 !.env.example
+__pycache__/
+*.pyc

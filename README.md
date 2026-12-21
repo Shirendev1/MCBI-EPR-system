@@ -71,6 +71,8 @@ Fields follow the categories used in the **EU Battery Regulation (EU) 2023/1542*
 | Weight, capacity / Жин, багтаамж | kg; Wh or Ah |
 | Identification / Таних мэдээлэл | Model/SKU, batch number, serial number |
 | Manufacturing / Үйлдвэрлэл | Country, date (YYYY-MM) |
+| Name, brand, EAN / Нэр, брэнд, баркод | Optional. The EAN identifies the product model, not one battery / Заавал биш. EAN нь загварыг таньдаг |
+| Quantity / Тоо ширхэг | For `SKU` and `Batch` records; empty counts as 1 / Хоосон бол 1 |
 | Lifecycle status / Төлөв | `original`, `re-used`, `repurposed`, `remanufactured`, `waste` |
 
 ---
@@ -101,12 +103,20 @@ make down       # stop PostgreSQL
 
 The tables are created automatically when the portal starts. / Портал асахад хүснэгтүүд автоматаар үүснэ.
 
+### Tests / Тест
+
+```bash
+pip install pytest httpx
+export TEST_DATABASE_URL="postgresql://mcbi:mcbi_pass@localhost:5432/mcbi_test"   # emptied first!
+python -m pytest tests
+```
+
 ### Environment variables / Орчны хувьсагчид
 
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
-| `REGISTRATION_KEY` | Admin key (approve organizations, edit records, export all data). Keep it private; organizations sign in with their own email and password. |
+| `ADMIN_KEY` | Admin key (approve organizations, edit records, export all data). Keep it private; organizations sign in with their own email and password. |
 | `PORTAL_URL` | Public URL used inside QR codes. Default `https://passport.mcbis.org`. Keep it permanent: printed QR labels last as long as the batteries. |
 | `LOCAL_TIMEZONE` | Optional, default `Asia/Ulaanbaatar` |
 
@@ -121,8 +131,13 @@ The tables are created automatically when the portal starts. / Портал ас
 MCBI-EPR-system/
 ├── portal/
 │   ├── app.py                         # The portal (Gradio + PostgreSQL)
+│   ├── legal.py, voice.py             # Legal pages, voice control
+│   ├── migrate.py, migrations/        # Numbered database changes
 │   └── requirements.txt
 ├── scripts/check_db.py                # Database connection check
+├── scripts/db_fingerprint.py          # Compares a backup with the original (read-only)
+├── tests/                             # Automatic tests (need their own test database)
+├── CHANGELOG.md, TEST_REPORT.md, DEPLOYMENT.md
 ├── docker-compose.yml                 # Local PostgreSQL
 ├── Makefile
 ├── .env.example                       # Example settings (no real secrets)
@@ -147,6 +162,7 @@ Done / Хийгдсэн:
 - [x] Three access levels and a JSON API
 - [x] Duplicate serial number protection
 - [x] Permanent QR address on passport.mcbis.org
+- [x] v0.65: list of all own batteries, search, corrections with author and reason, status change requests, messages under the fields
 - [x] Dashboard: registrations by category, status, chemistry and month
 
 Next / Дараагийн алхам:

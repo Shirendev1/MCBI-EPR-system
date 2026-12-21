@@ -126,6 +126,7 @@ var EPR_FIELDS = [
   ['epr-weight', 'kg', ['нийт жин', 'жин', 'total weight', 'weight']]
 ];
 var TABS = [
+  ['mine', ['миний батарей', 'манай батарей', 'my batteries', 'my battery']],
   ['second-life', ['хоёр дахь', 'хоёрдахь', 'second life', 'marketplace']],
   ['organization', ['байгууллага', 'organization', 'organisation', 'signup', 'sign up']],
   ['epr', ['тайлан', 'epr', 'e p r', 'report']],
