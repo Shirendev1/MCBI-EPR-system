@@ -76,6 +76,7 @@ Fields follow the categories used in the **EU Battery Regulation (EU) 2023/1542*
 | Serial number / Серийн дугаар | Optional; never made up / Заавал биш, зохиож үүсгэхгүй |
 | Factory code / Үйлдвэрийн код | A code that may not be a serial number / Серийн дугаар мөн эсэх нь тодорхойгүй код |
 | Weight source / Жингийн эх сурвалж | `measured`, `manufacturer`, `estimated`, `unknown` |
+| Sale and take-back / Борлуулалт, буцаан авалт | Sale date, shop, buyer type (no names), take-back terms, return date, handed to / Худалдан авагчийн нэр авахгүй |
 | Lifecycle status / Төлөв | `original`, `in_use`, `re-used`, `repurposed`, `remanufactured`, `waste` |
 
 ---
@@ -121,6 +122,7 @@ python -m pytest tests
 | `DATABASE_URL` | PostgreSQL connection string |
 | `ADMIN_KEY` | Admin key (approve organizations, edit records, export all data). Keep it private; organizations sign in with their own email and password. |
 | `PORTAL_URL` | Public URL used inside QR codes. Default `https://passport.mcbis.org`. Keep it permanent: printed QR labels last as long as the batteries. |
+| `LEGAL_…` | Company details, `LEGAL_EFFECTIVE_DATE` and `LEGAL_CONTACT_PHONE` for the legal pages; see `portal/legal.py` |
 | `LOCAL_TIMEZONE` | Optional, default `Asia/Ulaanbaatar` |
 
 ⚠️ **Never commit real keys to GitHub.** On Render, set them under *Environment* in the service settings.

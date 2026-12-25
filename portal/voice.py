@@ -470,10 +470,12 @@ var CSS = '#mcbi-voice,#mcbi-voice *{box-sizing:border-box;font-family:inherit}'
 '#mcbi-voice button{cursor:pointer;border-radius:10px;border:1px solid #D0D5DD;background:#fff;color:#101828;font-size:14px;font-weight:600;padding:9px 14px;min-height:40px}' +
 '#mcbi-voice button:focus-visible{outline:3px solid #F5D08A;outline-offset:2px}' +
 '#mcbi-voice button.mv-main{background:#24783A;border-color:#24783A;color:#fff}' +
-'#mcbi-voice .mv-fab{position:fixed;right:16px;bottom:16px;display:flex;gap:8px;align-items:center;border-radius:999px;min-height:48px;padding:0 18px;background:#24783A;border-color:#24783A;color:#fff;box-shadow:0 4px 14px rgba(16,64,32,.28)}' +
+'#mcbi-voice .mv-fab{display:flex;gap:8px;align-items:center;border-radius:999px;padding:0 14px;color:#24783A}' +
+'#mcbi-topbar>#mcbi-voice{flex:0 0 auto;min-width:0!important;align-self:center}' +
+'@media(max-width:640px){#mcbi-voice .mv-fab{width:40px;padding:0;justify-content:center}#mcbi-voice .mv-fab span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}' +
 '#mcbi-voice .mv-fab svg{width:20px;height:20px}' +
-'#mcbi-voice.mv-on .mv-fab{background:#0A2613;border-color:#0A2613}' +
-'#mcbi-voice .mv-panel{position:fixed;right:16px;bottom:76px;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 100px);overflow:auto;background:#fff;border:1px solid #E4E7EC;border-radius:14px;padding:16px;box-shadow:0 8px 28px rgba(16,64,32,.2)}' +
+'#mcbi-voice.mv-on .mv-fab{background:#0A2613;border-color:#0A2613;color:#fff}' +
+'#mcbi-voice .mv-panel{position:fixed;right:16px;bottom:16px;width:min(340px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:#fff;border:1px solid #E4E7EC;border-radius:14px;padding:16px;box-shadow:0 8px 28px rgba(16,64,32,.2)}' +
 '#mcbi-voice [hidden]{display:none!important}' +
 '#mcbi-voice .mv-top{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:700;color:#24783A}' +
 '#mcbi-voice .mv-state{margin:4px 0 8px;color:#526070}' +
@@ -513,10 +515,18 @@ function build() {
   // Never keep listening on a page nobody is looking at.
   document.addEventListener('visibilitychange', function () { if (document.hidden && on) stop('off'); });
   refreshTexts(); setInterval(refreshTexts, 1000);
+  until(function () { dock(); return !root.hidden; }, 15000);
 }
 function open(yes) { panel.hidden = !yes; btn.setAttribute('aria-expanded', String(yes)); }
 var drawn = '';
+// The button sits in the top bar, so it never covers a form or the footer.
+function dock() {
+  var bar = document.getElementById('mcbi-topbar');
+  if (bar && root.parentNode !== bar) bar.appendChild(root);
+  root.hidden = !bar;
+}
 function refreshTexts() {
+  dock();
   var key = lang() + on;
   if (key === drawn) return;
   var changed = drawn && drawn.slice(0, 2) !== lang();

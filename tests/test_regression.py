@@ -161,7 +161,7 @@ def test_api_levels_and_qr_address(app, orgs, register):
     url = f"/api/v1/batteries/{bid}"
     public = client.get(url).json()
     assert public["accessLevel"] == "public" and "SN-1" not in str(public)
-    assert client.get(url, auth=("a@example.com", "a-long-password")).json()["accessLevel"] == "interest"
+    assert client.get(url, auth=("a@example.com", "a-long-password")).json()["accessLevel"] == "owner"
     assert "SN-1" not in client.get(url, auth=("b@example.com", "a-long-password")).text
     assert client.get(url, headers={"x-admin-key": KEY}).json()["history"][0]["by"] == "Org A"
     assert client.get("/api/v1/batteries/MCBI-NO").status_code == 404

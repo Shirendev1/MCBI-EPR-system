@@ -3,6 +3,7 @@ import csv
 import hmac
 import html
 import io
+import json
 import math
 import hashlib
 import secrets
@@ -44,7 +45,7 @@ PORTAL_URL = os.getenv(
 ).rstrip("/")
 
 # Version of the program. N-064 is the COP17 project number, not a version.
-VERSION = "0.65.1"
+VERSION = "0.66.0"
 
 CATEGORIES = ("SLI", "EV", "LMT", "Stationary", "Industrial", "Consumer")
 CHEMISTRIES = ("LFP", "NMC", "NCA", "LCO", "LMO", "Lead-acid", "Other")
@@ -55,7 +56,17 @@ STATUSES = ("original", "in_use", "repurposed", "re-used", "remanufactured", "wa
 WEIGHT_SOURCES = ("measured", "manufacturer", "estimated", "unknown")
 # Batteries already in people's hands: origin and date are often unreadable
 ORIGIN_OPTIONAL = ("in_use", "waste")
-ORG_KINDS = ("manufacturer", "importer", "recycler", "repurposer", "other")
+# The sale and the take-back. Nothing else about the buyer is ever stored.
+BUYER_TYPES = ("individual", "organization")
+RETURN_TERMS = ("offered", "not_offered", "deposit")
+RETURNED_TO = ("recycler", "collector")
+RETURNED_BATTERY = ("exchange", "self")   # an old battery brought in / this one
+SALE_COLUMNS = ("sold_on", "shop", "buyer_type", "return_terms",
+                "returned_on", "returned_to", "returned_battery")
+# The demo battery exists only in the program, not in the database, so it is
+# never counted, exported or changed.
+SAMPLE_ID = "MCBI-SAMPLE"
+ORG_KINDS = ("manufacturer", "importer", "retailer", "recycler", "repurposer", "other")
 # Economic operator identifier schemes (EN 18219 asks for unique operator
 # identifiers next to product identifiers). The value is checked by format
 # only; it is not looked up in the issuing register.
@@ -71,6 +82,7 @@ MAX_CSV_ROWS = 500
 MAX_CSV_BYTES = 2_000_000
 
 LOCAL_TZ = ZoneInfo(os.getenv("LOCAL_TIMEZONE", "Asia/Ulaanbaatar"))
+SHOP_TZ = ZoneInfo("Asia/Ulaanbaatar")   # "today" in the pilot shop
 
 # ======================================================================
 # LANGUAGES
@@ -89,6 +101,41 @@ TEXT = {
         "brand_sub": "Mongolia Circular Battery Initiative · Battery registration portal",
         "badge": "PILOT · N-064",
         "tab_find": "Find",
+        # pilot explanation and sample passport (v0.66)
+        "pilot_title": "Battery registration for shops",
+        "pilot_text": "MCBI (Mongolia Circular Battery Initiative) is building a register that follows each battery from importer to shop, user and recycler. When a shop registers a battery, it gets an ID and a QR passport, and there is proof when an old battery comes back. The pilot is free and asks a shop to do three things: register its batteries, record each sale and record returned old batteries, with no buyer names or phone numbers.",
+        "btn_join": "Join the pilot",
+        "sample_title": "Sample battery passport",
+        "sample_text": "Scan the code with your phone or open the link. No sign-in needed.",
+        "sample_open": "Open the sample passport",
+        "sample_note": "This is a demonstration, not a real battery.",
+        "lookup_sample": "The box already holds the ID of a sample battery. Press Find to try it, or type your own Battery ID.",
+        # sale and take-back (v0.66)
+        "sale_acc": "Sale and take-back (optional)",
+        "sale_note": "Only if the battery is being sold now. For a battery in stock leave this empty and record the sale later under My batteries. The shop is taken from the organization you are signed in with.",
+        "buyer_info": "Nothing else about the buyer is recorded. Never enter a buyer's name or phone number in any field.",
+        "sale_title": "Sale and take-back",
+        "sale_form": "Record the sale",
+        "btn_save_sale": "Save sale",
+        "return_form": "Record a returned old battery",
+        "btn_save_return": "Save return",
+        "msg_sale_saved": "The sale is saved.",
+        "msg_return_saved": "The returned battery is saved.",
+        "sale_done": "Sold {day} by {shop} · buyer: {buyer} · take-back: {terms}",
+        "return_done": "{what}: returned {day}, handed to: {to}",
+        "sale_fix": "To fix a mistake, use \"Correct a detail\" below.",
+        "sold_word": "Sold",
+        "err_day": "{label} must be a real date in the format YYYY-MM-DD, not in the future.",
+        "err_sale_day_first": "Enter the sale date first.",
+        "err_sold_before_made": "The sale date is earlier than the manufacturing month.",
+        "err_return_before_sale": "The return date is earlier than the sale date of this battery.",
+        "err_return_pair": "Enter both the return date and who received the battery.",
+        "err_unit_only": "A sale or a return is recorded for one battery at a time. This record covers a whole model or batch; register the battery individually.",
+        "err_sale_exists": "The sale of this battery is already recorded.",
+        "err_return_exists": "A return is already recorded here.",
+        "err_not_recorded": "Nothing is recorded yet. Record the sale or the return first.",
+        "ev_sold": "sale recorded",
+        "ev_old_returned": "old battery returned",
         # my batteries (v0.65)
         "tab_mine": "My batteries",
         "mine_title": "My batteries",
@@ -122,7 +169,7 @@ TEXT = {
         "msg_no_requests": "There are no open requests.",
         "msg_request_approved": "Request no. {id} approved. New status: {status}.",
         "msg_request_rejected": "Request no. {id} rejected. The status was not changed.",
-        "name": "Name (optional)",
+        "name": "Battery name (optional)",
         "brand": "Brand (optional)",
         "ean": "Product barcode, EAN (optional)",
         "ean_info": "The digits under the barcode. They identify the product model, not one battery.",
@@ -236,14 +283,14 @@ TEXT = {
 
         # organization signup
         "org_title": "Organization signup",
-        "org_intro": "Register your organization below. Battery registration becomes available after an MCBI administrator approves it.",
+        "org_intro": "Every registration is reviewed and approved by the MCBI admin; pilot shops are reviewed within one working day.",
         "org_name": "Organization name",
         "org_email": "Organization email",
         "org_password_new": "Password (12+ characters)",
         "org_kind": "Organization type",
         "org_country": "Country",
         "org_id_scheme": "Company identifier type (optional)",
-        "org_id_value": "Company identifier",
+        "org_id_value": "Company identifier (optional)",
         "org_id_info": "EORI, EU VAT number, LEI or national company register number. It identifies your organization in battery passports.",
         "err_operator_id": "The company identifier does not match the {scheme} format. Use capital letters and digits only, without spaces.",
         "err_org_id_missing": "Enter the company identifier or clear the identifier type.",
@@ -411,6 +458,41 @@ TEXT = {
         "brand_sub": "Монголын тойрог батарейн санаачилга · Батарей бүртгэлийн портал",
         "badge": "ТУРШИЛТ · N-064",
         "tab_find": "Хайх",
+        # pilot explanation and sample passport (v0.66)
+        "pilot_title": "Дэлгүүрт зориулсан батарейн бүртгэл",
+        "pilot_text": "MCBI (Монголын тойрог батарейн санаачилга) нь батарей бүрийг импортлогчоос дэлгүүр, хэрэглэгч, дахин боловсруулагч хүртэл дагах бүртгэл хөгжүүлж байна. Дэлгүүр батарейгаа бүртгэхэд батарей ID, QR паспорттой болж, хуучин батарей буцаж ирсэн нь баримттай үлдэнэ. Туршилт үнэгүй бөгөөд дэлгүүр гурван зүйл хийнэ: батарейгаа бүртгэх, борлуулалт бүрээ тэмдэглэх, буцаж ирсэн хуучин батарейг тэмдэглэх; худалдан авагчийн нэр, утас хэрэггүй.",
+        "btn_join": "Pilot-д нэгдэх",
+        "sample_title": "Жишээ батарейн паспорт",
+        "sample_text": "Кодыг утсаараа уншуулах эсвэл холбоосыг нээнэ үү. Нэвтрэх шаардлагагүй.",
+        "sample_open": "Жишээ паспорт нээх",
+        "sample_note": "Энэ бол үзүүлэх жишээ, жинхэнэ батарей биш.",
+        "lookup_sample": "Талбарт жишээ батарейн ID бэлэн байна. «Хайх» товчийг дарж туршиж үзэх эсвэл өөрийн батарейн ID-г бичнэ үү.",
+        # sale and take-back (v0.66)
+        "sale_acc": "Борлуулалт ба буцаан авалт (заавал биш)",
+        "sale_note": "Батарейг яг одоо зарж байгаа бол л бөглөнө. Агуулахад байгаа батарейд хоосон орхиж, зарсны дараа «Миний батарей» хэсэгт тэмдэглэнэ. Дэлгүүрийн нэрийг таны нэвтэрсэн байгууллагаас автоматаар авна.",
+        "buyer_info": "Худалдан авагчийн талаар өөр юу ч бүртгэхгүй. Нэр, утасны дугаарыг аль ч талбарт бүү бичээрэй.",
+        "sale_title": "Борлуулалт ба буцаан авалт",
+        "sale_form": "Борлуулалт тэмдэглэх",
+        "btn_save_sale": "Борлуулалт хадгалах",
+        "return_form": "Буцаж ирсэн хуучин батарей тэмдэглэх",
+        "btn_save_return": "Буцаалт хадгалах",
+        "msg_sale_saved": "Борлуулалтыг хадгаллаа.",
+        "msg_return_saved": "Буцаж ирсэн батарейг хадгаллаа.",
+        "sale_done": "{day}-нд зарсан, дэлгүүр: {shop} · худалдан авагч: {buyer} · буцаан авах нөхцөл: {terms}",
+        "return_done": "{what}: {day}-нд буцаж ирсэн, хүлээлгэн өгсөн: {to}",
+        "sale_fix": "Алдаа гарвал доорх «Мэдээлэл засах» хэсгээс засна.",
+        "sold_word": "Зарагдсан",
+        "err_day": "{label}: ОООО-СС-ӨӨ хэлбэртэй бодит огноо байх ба ирээдүйн огноо байж болохгүй.",
+        "err_sale_day_first": "Эхлээд зарсан огноог оруулна уу.",
+        "err_sold_before_made": "Зарсан огноо үйлдвэрлэсэн сараас өмнө байна.",
+        "err_return_before_sale": "Буцаасан огноо энэ батарейг зарсан огнооноос өмнө байна.",
+        "err_return_pair": "Буцаасан огноо, хэнд хүлээлгэн өгснийг хоёуланг нь оруулна уу.",
+        "err_unit_only": "Борлуулалт, буцаалтыг нэг нэг батарейгаар тэмдэглэнэ. Энэ бүртгэл бүхэл загвар эсвэл багцыг хамарч байгаа тул батарейг ширхэгээр нь бүртгэнэ үү.",
+        "err_sale_exists": "Энэ батарейн борлуулалтыг аль хэдийн тэмдэглэсэн байна.",
+        "err_return_exists": "Энд буцаалтыг аль хэдийн тэмдэглэсэн байна.",
+        "err_not_recorded": "Одоогоор тэмдэглэсэн зүйл алга. Эхлээд борлуулалт эсвэл буцаалтыг тэмдэглэнэ үү.",
+        "ev_sold": "борлуулалт тэмдэглэсэн",
+        "ev_old_returned": "хуучин батарей буцаж ирсэн",
         # my batteries (v0.65)
         "tab_mine": "Миний батарей",
         "mine_title": "Миний батарей",
@@ -444,7 +526,7 @@ TEXT = {
         "msg_no_requests": "Шийдээгүй хүсэлт алга.",
         "msg_request_approved": "{id} дугаартай хүсэлтийг зөвшөөрлөө. Шинэ төлөв: {status}.",
         "msg_request_rejected": "{id} дугаартай хүсэлтээс татгалзлаа. Төлөв өөрчлөгдөөгүй.",
-        "name": "Нэр (заавал биш)",
+        "name": "Батарейн нэр (заавал биш)",
         "brand": "Брэнд (заавал биш)",
         "ean": "Бүтээгдэхүүний баркод, EAN (заавал биш)",
         "ean_info": "Баркодын доорх тоо. Энэ нь нэг батарейг биш, бүтээгдэхүүний загварыг таньдаг.",
@@ -553,14 +635,14 @@ TEXT = {
         "private_note": "Компани, жин, серийн дугаарыг эрхтэй хүн л харна. QR уншуулсан хүн зөвхөн нийтийн мэдээллийг харна.",
 
         "org_title": "Байгууллагын бүртгэл",
-        "org_intro": "Байгууллагаа доор бүртгүүлнэ үү. MCBI админ зөвшөөрсний дараа батарей бүртгэх боломжтой болно.",
+        "org_intro": "Бүртгэл бүрийг MCBI-ийн админ хянаж зөвшөөрөх бөгөөд туршилтын дэлгүүрийг ажлын нэг өдөрт багтаан хянана.",
         "org_name": "Байгууллагын нэр",
         "org_email": "Байгууллагын имэйл",
         "org_password_new": "Нууц үг (12+ тэмдэгт)",
         "org_kind": "Байгууллагын төрөл",
         "org_country": "Улс",
         "org_id_scheme": "Компанийн дугаарын төрөл (сонголтоор)",
-        "org_id_value": "Компанийн дугаар",
+        "org_id_value": "Компанийн дугаар (сонголтоор)",
         "org_id_info": "EORI, ЕХ-ны НӨАТ-ын дугаар, LEI эсвэл улсын бүртгэлийн дугаар. Батарейн паспортад таны байгууллагыг энэ дугаараар таних болно.",
         "err_operator_id": "Компанийн дугаар {scheme} хэлбэрт тохирохгүй байна. Зай авалгүй, зөвхөн том үсэг, тоо ашиглана уу.",
         "err_org_id_missing": "Компанийн дугаараа оруулах эсвэл дугаарын төрлийг арилгана уу.",
@@ -767,6 +849,31 @@ WEIGHT_SOURCE_NAMES = {
     "mn": {"measured": "Бодитоор хэмжсэн", "manufacturer": "Үйлдвэрлэгчийн мэдээллээр",
            "estimated": "Ойролцоолсон", "unknown": "Тодорхойгүй"},
 }
+BUYER_TYPE_NAMES = {
+    "en": {"individual": "Individual", "organization": "Organization"},
+    "mn": {"individual": "Хувь хүн", "organization": "Байгууллага"},
+}
+RETURN_TERMS_NAMES = {
+    "en": {"offered": "Offered", "not_offered": "Not offered",
+           "deposit": "With deposit"},
+    "mn": {"offered": "Буцаан авна", "not_offered": "Авахгүй",
+           "deposit": "Барьцаатай"},
+}
+RETURNED_TO_NAMES = {
+    "en": {"recycler": "Recycler", "collector": "Collector"},
+    "mn": {"recycler": "Дахин боловсруулагч", "collector": "Цуглуулагч"},
+}
+RETURNED_BATTERY_NAMES = {
+    "en": {"exchange": "Old battery the buyer brought in", "self": "This battery itself"},
+    "mn": {"exchange": "Худалдан авагчийн авчирсан хуучин батарей",
+           "self": "Энэ батарей өөрөө"},
+}
+# Columns whose stored codes are shown by name
+CODE_NAMES = {
+    "weight_source": WEIGHT_SOURCE_NAMES, "buyer_type": BUYER_TYPE_NAMES,
+    "return_terms": RETURN_TERMS_NAMES, "returned_to": RETURNED_TO_NAMES,
+    "returned_battery": RETURNED_BATTERY_NAMES,
+}
 LEVEL_NAMES = {
     "en": {"SKU": "Model (SKU)", "Batch": "Batch", "Unit": "Individual unit"},
     "mn": {"SKU": "Загвараар (SKU)", "Batch": "Багцаар", "Unit": "Ширхэгээр"},
@@ -775,6 +882,7 @@ KIND_NAMES = {
     "en": {
         "manufacturer": "Manufacturer",
         "importer": "Importer",
+        "retailer": "Retailer / distributor",
         "recycler": "Recycler",
         "repurposer": "Repurposer / second-life operator",
         "other": "Other",
@@ -782,6 +890,7 @@ KIND_NAMES = {
     "mn": {
         "manufacturer": "Үйлдвэрлэгч",
         "importer": "Импортлогч",
+        "retailer": "Дэлгүүр / борлуулагч",
         "recycler": "Дахин боловсруулагч",
         "repurposer": "Дахин ашиглагч (хоёр дахь амьдрал)",
         "other": "Бусад",
@@ -817,6 +926,13 @@ FIELD_LABELS = {
     "quantity": {"en": "Number of batteries", "mn": "Батарейн тоо ширхэг"},
     "factory_code": {"en": "Factory code", "mn": "Үйлдвэрийн код"},
     "weight_source": {"en": "Source of the weight", "mn": "Жингийн эх сурвалж"},
+    "sold_on": {"en": "Sale date", "mn": "Зарсан огноо"},
+    "shop": {"en": "Shop", "mn": "Дэлгүүр"},
+    "buyer_type": {"en": "Buyer type", "mn": "Худалдан авагчийн төрөл"},
+    "return_terms": {"en": "Take-back of the old battery", "mn": "Хуучин батарейг буцаан авах нөхцөл"},
+    "returned_on": {"en": "Return date", "mn": "Буцаж ирсэн огноо"},
+    "returned_to": {"en": "Handed to", "mn": "Хэнд хүлээлгэн өгсөн"},
+    "returned_battery": {"en": "Which battery came back?", "mn": "Аль батарей буцаж ирсэн бэ?"},
     "passport_required": {"en": "Battery passport required", "mn": "Батарейн паспорт шаардлагатай эсэх"},
     "registered_at": {"en": "Registered", "mn": "Бүртгэсэн"},
 }
@@ -827,7 +943,7 @@ ADMIN_ORDER = (
     "granularity", "model_id", "batch_number", "serial_number", "country",
     "manufacture_date", "status", "carbon_footprint", "recycled_content_pct",
     "state_of_health_pct", "manufacturer_address",
-    "name", "brand", "ean", "quantity", "registered_at",
+    "name", "brand", "ean", "quantity", *SALE_COLUMNS, "registered_at",
 )
 # Fields an admin may correct after registration
 EDITABLE_COLUMNS = (
@@ -837,6 +953,8 @@ EDITABLE_COLUMNS = (
     "recycled_content_pct", "state_of_health_pct", "manufacturer_address",
     "name", "brand", "ean", "quantity",
     "factory_code", "weight_source",
+    # the shop is always taken from the signed-in organization
+    *(c for c in SALE_COLUMNS if c != "shop"),
 )
 # What an organization may correct on its own batteries. The status, the
 # registered organization and the registration level stay with the admin.
@@ -849,6 +967,8 @@ EVENT_KEYS = {
     "soh_tested": "ev_soh_tested",
     "offered_second_life": "ev_offered",
     "offer_withdrawn": "ev_withdrawn",
+    "sold": "ev_sold",
+    "old_returned": "ev_old_returned",
     "status_requested": "ev_status_requested",
     "status_request_rejected": "ev_status_request_rejected",
 }
@@ -905,6 +1025,21 @@ def weight_source_name(lang, code):
 
 def weight_source_choices(lang):
     return [(weight_source_name(lang, c), c) for c in WEIGHT_SOURCES]
+
+
+def code_name(lang, column, code):
+    """A stored code by name; every other value stays as it is."""
+    return CODE_NAMES[column][lang].get(code, code) if column in CODE_NAMES else code
+
+
+def code_choices(column, empty=False):
+    """Choices for a list; empty adds a line that undoes a choice."""
+    return lambda lang: ([("—", "")] if empty else []) + [
+        (name, code) for code, name in CODE_NAMES[column][lang].items()]
+
+
+def label_of(column, mark=""):
+    return lambda lang: field_label(lang, column) + mark
 
 
 def level_choices(lang):
@@ -1097,6 +1232,7 @@ TEXT_LIMITS = {
     "name": 150, "brand": 100, "factory_code": 100,
 }
 DATE_PATTERN = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+DAY_PATTERN = re.compile(r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
 
 
 def clean_text(raw, column, lang, *, required=False):
@@ -1147,6 +1283,64 @@ def clean_quantity(raw, lang):
     if value != int(value):
         raise InputError(t(lang, "err_quantity"))
     return int(value)
+
+
+def shop_today():
+    """Today for the shop: Ulaanbaatar is hours ahead of the server's zone."""
+    return max(datetime.now(SHOP_TZ).date(), datetime.now(LOCAL_TZ).date())
+
+
+def clean_day(raw, column, lang):
+    """A past or present day as YYYY-MM-DD, or None when empty."""
+    value = str(raw or "").strip()
+    if not value:
+        return None
+    try:
+        if not DAY_PATTERN.fullmatch(value):
+            raise ValueError
+        if datetime.strptime(value, "%Y-%m-%d").date() > shop_today():
+            raise ValueError
+    except ValueError:
+        raise InputError(t(lang, "err_day", label=field_label(lang, column)))
+    return value
+
+
+def clean_sale(data, lang):
+    """The sale and take-back fields as (values, {field: message}). The shop
+    is never read from here; it comes from the signed-in organization."""
+    values, errors = {}, {}
+    for column in ("sold_on", "returned_on"):
+        try:
+            values[column] = clean_day(data.get(column), column, lang)
+        except InputError as error:
+            values[column], errors[column] = None, str(error)
+    for column, options in (("buyer_type", BUYER_TYPES), ("return_terms", RETURN_TERMS),
+                            ("returned_to", RETURNED_TO),
+                            ("returned_battery", RETURNED_BATTERY)):
+        values[column] = data.get(column) or None
+        if values[column] and values[column] not in options:
+            errors[column] = t(lang, "err_allowed", field=field_label(lang, column),
+                               values=", ".join(options))
+    sold, returned = values["sold_on"], values["returned_on"]
+    made = data.get("manufacture_date") or ""
+    if values["buyer_type"] and not sold:
+        errors.setdefault("sold_on", t(lang, "err_sale_day_first"))
+    if sold and DATE_PATTERN.fullmatch(made) and sold[:7] < made:
+        errors["sold_on"] = t(lang, "err_sold_before_made")
+    if bool(returned) != bool(values["returned_to"]) or (
+            values["returned_battery"] and not returned):
+        errors.setdefault("returned_to" if returned else "returned_on",
+                          t(lang, "err_return_pair"))
+    if returned and not values["returned_battery"]:
+        # A new battery stays with the buyer; the old one came back for it
+        values["returned_battery"] = ("exchange" if data.get("status") == "original"
+                                      else "self")
+    if returned and sold and values["returned_battery"] == "self" and returned < sold:
+        errors["returned_on"] = t(lang, "err_return_before_sale")
+    if data.get("granularity") != "Unit" and any(values.values()):
+        first = next(c for c in values if values[c])
+        errors[first] = t(lang, "err_unit_only")
+    return values, errors
 
 
 def compute_kwh(capacity, unit, voltage):
@@ -1261,9 +1455,14 @@ def clean_battery(data, lang):
     quantity = None if granularity == "Unit" else grab(
         "quantity", lambda: clean_quantity(data.get("quantity"), lang))
 
+    sale, sale_errors = clean_sale(dict(data, granularity=granularity, status=status,
+                                        manufacture_date=manufacture_date), lang)
+    errors.update(sale_errors)
+
     if errors:
         raise InputError(" ".join(errors.values()), errors)
     return {
+        **sale,
         "category": category, "chemistry": chemistry,
         "weight": numbers["weight"], "capacity": numbers["capacity"],
         "capacity_unit": unit, "voltage": numbers["voltage"],
@@ -1342,7 +1541,7 @@ BATTERY_COLUMNS = (
     "batch_number", "serial_number", "country", "manufacture_date", "status",
     "carbon_footprint", "recycled_content_pct", "state_of_health_pct",
     "manufacturer_address", "name", "brand", "ean", "quantity",
-    "factory_code", "weight_source", "organization_id",
+    "factory_code", "weight_source", *SALE_COLUMNS, "organization_id",
 )
 
 
@@ -1471,6 +1670,22 @@ def fetch_battery(cur, battery_id, lock=False):
     return dict(zip(BATTERY_COLUMNS + ("registered_at",), row))
 
 
+SAMPLE_BATTERY = dict(
+    dict.fromkeys(BATTERY_COLUMNS), id=SAMPLE_ID, company="MCBI",
+    name="ЖИШЭЭ / SAMPLE", category="SLI", chemistry="Lead-acid", weight=15.0,
+    weight_source="estimated", capacity=60.0, capacity_unit="Ah", voltage=12.0,
+    capacity_kwh=0.72, granularity="Unit", country="Unknown", status="original",
+    registered_at=datetime(2026, 12, 25, 12, tzinfo=timezone.utc),
+)
+
+
+def look_up(cur, battery_id):
+    """For showing a passport: a registered battery or the sample."""
+    if battery_id == SAMPLE_ID:
+        return dict(SAMPLE_BATTERY)
+    return fetch_battery(cur, battery_id)
+
+
 def existing_serials(cur, org_id, serials):
     """Serial numbers (lower case) this organization has already registered,
     mapped to their Battery ID."""
@@ -1496,29 +1711,29 @@ def log_event(cur, battery_id, kind, old=None, new=None, reason=None, org=None):
           "organization" if org else "admin", org["id"] if org else None))
 
 
+SOLD_FIELDS = ("sold_on", "buyer_type", "return_terms")
+RETURNED_FIELDS = ("returned_on", "returned_to", "returned_battery")
+
+
+def joined(values, columns):
+    """How a sale or a return is written in the history."""
+    return " · ".join(values[c] for c in columns if values[c])
+
+
 def insert_battery(cur, org, c):
     """Insert one validated battery and its first history event."""
     battery_id = "MCBI-" + uuid.uuid4().hex[:16].upper()
-    cur.execute("""
-        INSERT INTO batteries (
-            id, company, category, chemistry, weight, capacity,
-            capacity_unit, voltage, capacity_kwh, granularity, model_id,
-            batch_number, serial_number, country, manufacture_date, status,
-            carbon_footprint, recycled_content_pct, state_of_health_pct,
-            manufacturer_address, name, brand, ean, quantity,
-            factory_code, weight_source, organization_id
-        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        battery_id, org["name"], c["category"], c["chemistry"], c["weight"],
-        c["capacity"], c["capacity_unit"], c["voltage"], c["capacity_kwh"],
-        c["granularity"], c["model_id"], c["batch_number"],
-        c["serial_number"], c["country"], c["manufacture_date"], c["status"],
-        c["carbon_footprint"], c["recycled_content_pct"],
-        c["state_of_health_pct"], c["manufacturer_address"], c["name"],
-        c["brand"], c["ean"], c["quantity"], c["factory_code"],
-        c["weight_source"], org["id"]
-    ))
+    row = dict(c, id=battery_id, company=org["name"], organization_id=org["id"],
+               shop=org["name"] if c["sold_on"] else None)
+    cur.execute(
+        f"INSERT INTO batteries ({', '.join(BATTERY_COLUMNS)}) "
+        f"VALUES ({', '.join(['%s'] * len(BATTERY_COLUMNS))})",
+        [row[column] for column in BATTERY_COLUMNS])
     log_event(cur, battery_id, "registered", new=c["status"], org=org)
+    if c["sold_on"]:
+        log_event(cur, battery_id, "sold", new=joined(c, SOLD_FIELDS), org=org)
+    if c["returned_on"]:
+        log_event(cur, battery_id, "old_returned", new=joined(c, RETURNED_FIELDS), org=org)
     return battery_id
 
 
@@ -1596,10 +1811,11 @@ def save_qr_file(battery_id, image):
     return path
 
 
-# Three access levels, as in the EU Battery Regulation:
+# Access levels, after the EU Battery Regulation:
 #   public    - anyone who scans the QR code
-#   interest  - recyclers and second-life operators (and the owner of the
-#               record); needs an approved organization login
+#   interest  - approved recyclers and repair / second-life operators
+#   owner     - the organization that registered the battery; the sale is
+#               shown to nobody else except MCBI
 #   authority - MCBI administrators / authorities; needs the admin key
 # PROVISIONAL: the EU implementing act that names the "persons with a
 # legitimate interest" and the exact Annex XIII split is still being settled.
@@ -1618,8 +1834,12 @@ FIELD_ACCESS = {
     "name": "interest", "brand": "interest", "ean": "interest",
     "quantity": "interest", "factory_code": "interest",
     "weight_source": "interest",
+    "return_terms": "interest", "returned_on": "interest",
+    "returned_to": "interest", "returned_battery": "interest",
+    # Never public: the sale and the type of buyer
+    "sold_on": "owner", "shop": "owner", "buyer_type": "owner",
 }
-LEVEL_RANK = {"public": 0, "interest": 1, "authority": 2}
+LEVEL_RANK = {"public": 0, "interest": 1, "owner": 2, "authority": 3}
 
 # JSON layout: the group names follow the Battery Pass data model categories
 JSON_GROUPS = {
@@ -1637,6 +1857,7 @@ JSON_GROUPS = {
         "weight_source",
         "state_of_health_pct",
     ),
+    "saleAndTakeBack": SALE_COLUMNS,
 }
 JSON_NAMES = {
     # The organization that registered the record is not always the maker.
@@ -1650,6 +1871,9 @@ JSON_NAMES = {
     "state_of_health_pct": "stateOfHealthPercent", "voltage": "nominalVoltageV",
     "granularity": "registrationLevel", "weight": "weightKg",
     "weight_source": "weightSource", "factory_code": "factoryCode",
+    "sold_on": "soldOn", "buyer_type": "buyerType", "return_terms": "takeBackTerms",
+    "returned_on": "returnedOn", "returned_to": "returnedTo",
+    "returned_battery": "returnedBattery",
 }
 
 
@@ -1688,9 +1912,11 @@ def battery_json(b, level, history=None, operator=None):
         "identifiers": identifiers,
         "schema": "MCBI battery record v0.1 (field groups follow the Battery Pass data model categories; access classification is provisional)",
         "accessLevel": level,
-        **groups,
+        **{name: fields for name, fields in groups.items() if fields},
         "links": {"record": record_link(b["id"]), "json": json_link(b["id"])},
     }
+    if b["id"] == SAMPLE_ID:
+        result["sample"] = True
     if level == "authority" and history is not None:
         result["history"] = history
     return result
@@ -1776,7 +2002,9 @@ def public_card(b, lang):
     battery_id = b["id"]
     qr = image_data_uri(make_qr(battery_id))
     registered = local_time(b["registered_at"])
-    return f"""
+    sample = (f'<div class="mcbi-sample"><strong>ЖИШЭЭ / SAMPLE</strong> '
+              f'{t(lang, "sample_note")}</div>' if battery_id == SAMPLE_ID else "")
+    return f"""{sample}
 <div class="mcbi-passport">
   <div class="mcbi-passport-dark">
     <span class="mcbi-eyebrow">{t(lang, "pp_eyebrow")}</span>
@@ -1833,6 +2061,8 @@ def private_card(values, qr_image, lang, fresh=True):
         (t(lang, "made"), f"{values['country']} · {values['manufacture_date'] or '—'}"),
         (t(lang, "level"), level_name(lang, values["granularity"])),
         (t(lang, "registered"), values["registered"]),
+        *((field_label(lang, c), code_name(lang, c, values.get(c)))
+          for c in SALE_COLUMNS),
     ]
     success = f"""
 <div class="mcbi-success">
@@ -2008,7 +2238,8 @@ def register_battery(
     session, category, chemistry, weight, capacity, capacity_unit, voltage,
     granularity, model_id, batch_number, serial_number, country,
     manufacture_date, status, carbon, recycled, soh, address,
-    name, brand, ean, quantity, factory_code, weight_source, no_serial, lang
+    name, brand, ean, quantity, factory_code, weight_source, no_serial,
+    sold_on, buyer_type, return_terms, lang
 ):
     """Returns the result card, the form boxes, the form message and one
     message per field. Problems are shown in the form, not in a pop-up."""
@@ -2029,6 +2260,7 @@ def register_battery(
             "name": name, "brand": brand, "ean": ean, "quantity": quantity,
             "factory_code": factory_code, "weight_source": weight_source,
             "no_serial": no_serial, "from_form": True,
+            "sold_on": sold_on, "buyer_type": buyer_type, "return_terms": return_terms,
         }, lang)
     except InputError as error:
         return register_problem(t(lang, "err_form"), error.errors)
@@ -2056,6 +2288,7 @@ def register_battery(
 
     qr = make_qr(battery_id)
     values = dict(c, battery_id=battery_id, company=org["name"],
+                  shop=org["name"] if c["sold_on"] else None,
                   registered=datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M"))
     return (
         gr.update(visible=True),
@@ -2075,7 +2308,7 @@ ERROR_FIELDS = (
     "model_id", "batch_number", "serial_number", "name", "brand", "ean",
     "quantity", "country", "manufacture_date", "carbon_footprint",
     "recycled_content_pct", "state_of_health_pct", "manufacturer_address",
-    "factory_code", "weight_source",
+    "factory_code", "weight_source", "sold_on", "buyer_type", "return_terms",
 )
 
 
@@ -2103,13 +2336,15 @@ def clear_battery_fields():
     # order: category, chemistry, weight, capacity, unit, voltage, level,
     # model, batch, serial, country, date, status, carbon, recycled, soh,
     # address, name, brand, ean, quantity,
-    # factory code, source of the weight, "no serial number"
+    # factory code, source of the weight, "no serial number",
+    # sale date, buyer type, take-back terms
     return (
         None, None, None, None, "Wh", None,
         None, "", "", "",
         "", "", "original", None, None, None, "",
         "", "", "", None,
-        "", None, False
+        "", None, False,
+        None, None, None
     )
 
 
@@ -2124,6 +2359,7 @@ CSV_COLUMNS = (
     "recycled_content_pct", "state_of_health_pct", "manufacturer_address",
     "name", "brand", "ean", "quantity",
     "factory_code", "weight_source",
+    "sold_on", "buyer_type", "return_terms", "returned_on", "returned_to",
 )
 CSV_TO_FIELD = {
     "weight_kg": "weight", "voltage_v": "voltage", "level": "granularity",
@@ -2137,7 +2373,7 @@ CSV_REQUIRED = ("category", "chemistry", "weight_kg", "capacity", "level",
 CSV_EXAMPLE = (
     "EV", "NMC", "450", "75000", "Wh", "", "Unit", "Model-X", "",
     "SN-0001", "Czech Republic", "2026-09", "original", "", "", "", "",
-    "", "", "", "", "", "manufacturer",
+    "", "", "", "", "", "manufacturer", "", "", "", "", "",
 )
 
 
@@ -2225,6 +2461,8 @@ def bulk_register(session, file_path, lang):
             ("category", CATEGORIES), ("chemistry", CHEMISTRIES),
             ("granularity", LEVELS), ("capacity_unit", CAPACITY_UNITS),
             ("status", STATUSES), ("weight_source", WEIGHT_SOURCES),
+            ("buyer_type", BUYER_TYPES), ("return_terms", RETURN_TERMS),
+            ("returned_to", RETURNED_TO),
         ):
             given = data.get(field, "")
             data[field] = next(
@@ -2289,7 +2527,7 @@ EXPORT_HEADER = (
     "batch_number", "serial_number", "country", "manufacture_date", "status",
     "carbon_footprint", "recycled_content_pct", "state_of_health_pct",
     "manufacturer_address", "name", "brand", "ean", "quantity",
-    "factory_code", "weight_source",
+    "factory_code", "weight_source", *SALE_COLUMNS,
     "registered_at", "link",
 )
 
@@ -2311,7 +2549,7 @@ def export_rows(where, params):
          b["carbon_footprint"], b["recycled_content_pct"],
          b["state_of_health_pct"], b["manufacturer_address"],
          b["name"], b["brand"], b["ean"], b["quantity"],
-         b["factory_code"], b["weight_source"],
+         b["factory_code"], b["weight_source"], *(b[c] for c in SALE_COLUMNS),
          local_time(b["registered_at"]), record_link(b["id"]))
         for b in records if b
     ]
@@ -2981,7 +3219,7 @@ def find_battery(battery_id, lang):
 
     with closing(psycopg2.connect(DATABASE_URL)) as conn:
         with conn.cursor() as cur:
-            b = fetch_battery(cur, battery_id)
+            b = look_up(cur, battery_id)
 
     if b is None:
         return (
@@ -3012,7 +3250,8 @@ def admin_find_battery(battery_id, admin_key, lang):
         lang, passport_required(b["category"], b["capacity_kwh"]))
     b["registered_at"] = local_time(b["registered_at"])
     return "\n".join(
-        f"{field_label(lang, column)}: {b[column] if b[column] is not None else '—'}"
+        f"{field_label(lang, column)}: "
+        f"{code_name(lang, column, b[column]) if b[column] is not None else '—'}"
         for column in ADMIN_ORDER
     )
 
@@ -3112,9 +3351,13 @@ def event_text(event, lang):
             return "—"
         if kind == "edited" and ": " in value:
             column, _, rest = value.partition(": ")
-            if column == "weight_source":
-                rest = weight_source_name(lang, rest)
+            rest = code_name(lang, column, rest)
             return f"{field_label(lang, column)}: {rest}" if column in FIELD_LABELS else value
+        if kind in ("sold", "old_returned"):
+            columns = SOLD_FIELDS if kind == "sold" else RETURNED_FIELDS
+            return " · ".join(code_name(lang, next((
+                c for c in columns if part in CODE_NAMES.get(c, {"en": ()})["en"]), ""),
+                part) for part in value.split(" · "))
         if value in STATUSES:
             return status_name(lang, value)
         return value
@@ -3153,6 +3396,8 @@ ENUM_FIELDS = {
     "granularity": LEVELS,
     "capacity_unit": CAPACITY_UNITS,
     "weight_source": WEIGHT_SOURCES,
+    "buyer_type": BUYER_TYPES, "return_terms": RETURN_TERMS,
+    "returned_to": RETURNED_TO, "returned_battery": RETURNED_BATTERY,
 }
 
 
@@ -3171,6 +3416,8 @@ def clean_column(column, raw, lang):
         if not DATE_PATTERN.fullmatch(raw):
             raise InputError(t(lang, "err_date"))
         return raw
+    if column in ("sold_on", "returned_on"):
+        return clean_day(raw, column, lang)
     if column == "ean":
         return clean_ean(raw, lang)
     if column == "serial_number":
@@ -3188,7 +3435,15 @@ def edit_event_values(column, old, new):
 
 
 def linked_changes(b, column, value, lang):
-    """A weight and its source must agree: {column: value} to change as well."""
+    """What must change together with column, as {column: value}: a weight and
+    its source agree, and an erased sale or return leaves nothing behind."""
+    for day, others in (("sold_on", ("shop", "buyer_type")),
+                        ("returned_on", ("returned_to", "returned_battery"))):
+        if column in (day, *others):
+            if b[day] is None:
+                raise InputError(t(lang, "err_not_recorded"))
+            if column == day and value is None:
+                return {c: None for c in others if b[c] is not None}
     if column == "weight_source":
         if value == "unknown":
             return {"weight": None} if b["weight"] is not None else {}
@@ -3210,7 +3465,7 @@ def save_change(cur, b, column, value, reason, lang, org=None):
 
 def save_column(cur, b, column, value, lang):
     """Store one corrected value. column always comes from a fixed list."""
-    if column not in EDITABLE_COLUMNS:
+    if column not in EDITABLE_COLUMNS and column != "shop":
         raise ValueError(column)
     if column == "serial_number" and value:
         found = existing_serials(cur, b["organization_id"], [value])
@@ -3254,6 +3509,12 @@ def edit_battery(battery_id, column, new_value, reason, admin_key, lang):
                     return t(lang, "msg_no_change")
 
                 try:
+                    if column in SALE_COLUMNS:
+                        changed = {**linked_changes(b, column, new_value, lang),
+                                   column: new_value}
+                        errors = clean_sale(dict(b, **changed), lang)[1]
+                        if errors:
+                            raise InputError(" ".join(errors.values()))
                     save_change(cur, b, column, new_value, reason, lang)
                 except InputError as error:
                     raise gr.Error(str(error))
@@ -3314,7 +3575,8 @@ def mine_list(session, text, chemistry, status, page, lang):
             page = min(max(int(page or 0), 0), pages - 1)
             cur.execute(f"""
                 SELECT id, name, brand, model_id, category, chemistry, weight,
-                       capacity_kwh, quantity, registered_at::timestamptz, status
+                       capacity_kwh, quantity, registered_at::timestamptz, status,
+                       sold_on
                 FROM batteries WHERE {where}
                 ORDER BY registered_at DESC, id LIMIT %s OFFSET %s
             """, params + [PAGE_SIZE, page * PAGE_SIZE])
@@ -3328,7 +3590,7 @@ def mine_list(session, text, chemistry, status, page, lang):
         ("", t(lang, "th_status")), ("", "")))
     body = ""
     for (bid, name, brand, model, category, chem, weight, kwh, quantity, when,
-         state) in rows:
+         state, sold_on) in rows:
         title = " ".join(x for x in (brand, name or model) if x) or bid
         body += (
             f'<tr><td><strong>{esc(title)}</strong><small>{esc(bid)}</small></td>'
@@ -3339,8 +3601,9 @@ def mine_list(session, text, chemistry, status, page, lang):
             f'<td class="mcbi-wide">{fmt_number(kwh) + " kWh" if kwh is not None else "—"}</td>'
             f'<td class="mcbi-wide">{esc(str(local_time(when))[:10])}</td>'
             f'<td><span class="mcbi-chip mcbi-chip-{esc(state)}">'
-            f'{esc(status_name(lang, state) if state else None)}</span></td>'
-            f'<td><button type="button" class="mcbi-open" data-open="{esc(bid)}" '
+            f'{esc(status_name(lang, state) if state else None)}</span>'
+            + (f'<small>{t(lang, "sold_word")} {esc(sold_on)}</small>' if sold_on else "")
+            + f'</td><td><button type="button" class="mcbi-open" data-open="{esc(bid)}" '
             f'aria-label="{t(lang, "mine_open")} {esc(bid)}">{t(lang, "mine_open")}</button></td></tr>')
     first = page * PAGE_SIZE + 1
     count = t(lang, "mine_range", a=first, b=first + len(rows) - 1, n=total)
@@ -3382,6 +3645,13 @@ def mine_field_choices(b, lang):
     skip = {c for c in ID_KEYS if c not in level}
     if b["granularity"] == "Unit":
         skip.add("quantity")
+    else:
+        skip.update(SALE_COLUMNS)
+    # A sale or a return is first recorded with its own form, then corrected
+    if not b["sold_on"]:
+        skip.update(("sold_on", "buyer_type"))
+    if not b["returned_on"]:
+        skip.update(RETURNED_FIELDS)
     return [(field_label(lang, c), c) for c in ORG_EDITABLE if c not in skip]
 
 
@@ -3416,7 +3686,7 @@ def field_editor(session, battery_id, column, lang):
         return hidden, hidden, error_html(getattr(error, "message", None) or str(error))
     if column in ENUM_FIELDS:
         choices = {"category": category_choices, "chemistry": chemistry_choices,
-                   "weight_source": weight_source_choices}.get(column)
+                   **{c: code_choices(c) for c in CODE_NAMES}}.get(column)
         return hidden, gr.update(
             visible=True, value=value, label=field_label(lang, column),
             choices=choices(lang) if choices else list(ENUM_FIELDS[column])), ""
@@ -3462,9 +3732,97 @@ def save_mine(session, battery_id, column, text, picked, reason, lang):
     except gr.Error as error:
         return error_html(error.message), keep, keep
     return (ok_html(t(lang, "msg_edited", column=field_label(lang, column),
-                      old=old if old not in (None, "") else "—",
-                      new=value if value not in (None, "") else "—")),
+                      old=code_name(lang, column, old) if old not in (None, "") else "—",
+                      new=code_name(lang, column, value) if value not in (None, "") else "—")),
             details, "")
+
+
+def sale_panel(b, lang):
+    """The sale panel for one battery: (panel, summary, sale form, its three
+    boxes, return form, its three boxes)."""
+    if b is None:
+        return (gr.update(visible=False), "", *[gr.update()] * 8)
+    unit = b["granularity"] == "Unit"
+    lines = []
+    if not unit:
+        lines.append(t(lang, "err_unit_only"))
+    if b["sold_on"]:
+        lines.append(t(lang, "sale_done", day=b["sold_on"], shop=b["shop"] or "—",
+                       buyer=code_name(lang, "buyer_type", b["buyer_type"]) or "—",
+                       terms=code_name(lang, "return_terms", b["return_terms"]) or "—"))
+    if b["returned_on"]:
+        lines.append(t(lang, "return_done", day=b["returned_on"],
+                       what=code_name(lang, "returned_battery", b["returned_battery"]),
+                       to=code_name(lang, "returned_to", b["returned_to"])))
+    if len(lines) and unit:
+        lines.append(t(lang, "sale_fix"))
+    title = " ".join(x for x in (b["brand"], b["name"] or b["model_id"]) if x)
+    summary = (f'<h3 class="mcbi-step-title">{t(lang, "sale_title")}</h3>'
+               f'<p class="mcbi-small">{esc(title) + " · " if title else ""}{esc(b["id"])}</p>'
+               + "".join(f'<p class="mcbi-sale-line">{esc(x)}</p>' for x in lines))
+    today = shop_today().isoformat()
+    return (gr.update(visible=True), summary,
+            gr.update(visible=unit and not b["sold_on"]),
+            today, None, b["return_terms"],
+            gr.update(visible=unit and not b["returned_on"]),
+            today, None, "exchange" if b["status"] == "original" else "self")
+
+
+def show_sale(session, battery_id, lang):
+    try:
+        org = require_session(session, lang)
+        with closing(psycopg2.connect(DATABASE_URL)) as conn:
+            with conn.cursor() as cur:
+                return sale_panel(own_battery(cur, org, battery_id, lang), lang)
+    except (InputError, gr.Error):
+        return sale_panel(None, lang)
+
+
+def record_on_battery(session, battery_id, given, recorded, event, done, lang):
+    """Saves a sale or a return. given: {column: value}, all of them needed.
+    Returns (message, battery details, *sale panel)."""
+    keep = [gr.update()] * 11
+    try:
+        org = require_session(session, lang)
+        for column, value in given.items():
+            if not value:
+                raise InputError(t(lang, "err_required", label=field_label(lang, column)))
+        with closing(psycopg2.connect(DATABASE_URL)) as conn:
+            with conn, conn.cursor() as cur:
+                b = own_battery(cur, org, battery_id, lang, lock=True)
+                if b[next(iter(given))]:
+                    raise InputError(t(lang, recorded))
+                values, errors = clean_sale(dict(b, **given), lang)
+                if errors:
+                    raise InputError(" ".join(errors.values()))
+                changes = {column: values[column] for column in given}
+                if "sold_on" in given:
+                    changes["shop"] = org["name"]
+                cur.execute("UPDATE batteries SET "
+                            + ", ".join(f"{column} = %s" for column in changes)
+                            + " WHERE id = %s", [*changes.values(), battery_id])
+                log_event(cur, battery_id, event, new=joined(values, tuple(given)), org=org)
+                b = fetch_battery(cur, battery_id)
+                details = detail_html(cur, b, lang)
+    except InputError as error:
+        return (error_html(str(error)), *keep)
+    except gr.Error as error:
+        return (error_html(error.message), *keep)
+    return (ok_html(t(lang, done)), details, *sale_panel(b, lang))
+
+
+def save_sale(session, battery_id, sold_on, buyer_type, return_terms, lang):
+    return record_on_battery(
+        session, battery_id, {"sold_on": sold_on, "buyer_type": buyer_type,
+                              "return_terms": return_terms},
+        "err_sale_exists", "sold", "msg_sale_saved", lang)
+
+
+def save_return(session, battery_id, returned_on, returned_to, which, lang):
+    return record_on_battery(
+        session, battery_id, {"returned_on": returned_on, "returned_to": returned_to,
+                              "returned_battery": which},
+        "err_return_exists", "old_returned", "msg_return_saved", lang)
 
 
 def request_status(session, battery_id, status, reason, lang):
@@ -3568,7 +3926,7 @@ def load_battery_from_url(request: gr.Request):
     battery_id = battery_id.strip().upper()
 
     if not battery_id:
-        return (lang, "", lookup_empty(lang),
+        return (lang, SAMPLE_ID, message_card(t(lang, "lookup_sample")),
                 gr.update(value="", visible=False), gr.update())
 
     card, link = find_battery(battery_id, lang)
@@ -3630,7 +3988,11 @@ def legal_lang(request):
 
 
 def legal_response(page, request):
-    return HTMLResponse(render_page(page, legal_lang(request)),
+    lang = legal_lang(request)
+    columns = {"public": [], "interest": [], "owner": []}
+    for column, level in FIELD_ACCESS.items():
+        columns[level].append(field_label(lang, column))
+    return HTMLResponse(render_page(page, lang, columns),
                         headers={"Cache-Control": "public, max-age=300"})
 
 
@@ -3673,7 +4035,7 @@ def api_battery(battery_id: str, request: Request):
     battery_id = battery_id.strip().upper()
     with closing(psycopg2.connect(DATABASE_URL)) as conn:
         with conn.cursor() as cur:
-            b = fetch_battery(cur, battery_id)
+            b = look_up(cur, battery_id)
             history = None
             operator = None
             if b is not None and b["organization_id"] is not None:
@@ -3706,7 +4068,9 @@ def api_battery(battery_id: str, request: Request):
             except Exception:
                 return api_error(401, "invalid Authorization header")
             org = verify_org(email, password)
-            if org["id"] == b["organization_id"] or org["kind"] in INTEREST_KINDS:
+            if org["id"] == b["organization_id"]:
+                level = "owner"
+            elif org["kind"] in INTEREST_KINDS:
                 level = "interest"
     except AuthError as error:
         status = {"locked": 429, "login": 401, "admin": 401, "pending": 403}[error.code]
@@ -3843,6 +4207,21 @@ def guide_html(lang):
             f'<ol>{items}</ol><p class="mcbi-guide-note">{g["note"]}</p></details>')
 
 
+def sample_html(lang):
+    """The demo passport on the homepage: QR code and link, open to anyone."""
+    link = f"/b/{SAMPLE_ID}?lang={lang}"
+    return (f'<div class="mcbi-dash-box mcbi-sample-card"><a href="{link}" target="_blank" '
+            f'rel="noopener"><img class="mcbi-qr" src="{SAMPLE_QR}" '
+            f'alt="{t(lang, "qr_alt")} {SAMPLE_ID}"></a>'
+            f'<div><span class="mcbi-sample-tag">ЖИШЭЭ / SAMPLE</span>'
+            f'<h4>{t(lang, "sample_title")}</h4><p>{t(lang, "sample_text")}</p>'
+            f'<a class="mcbi-sample-link" href="{link}" target="_blank" rel="noopener">'
+            f'{t(lang, "sample_open")} →</a></div></div>')
+
+
+SAMPLE_QR = image_data_uri(make_qr(SAMPLE_ID))
+
+
 def step_html(number, key):
     def build(lang):
         return (f'<h3 class="mcbi-step-title"><span>{number}</span>'
@@ -3854,6 +4233,10 @@ def plain_title_html(key):
     def build(lang):
         return f'<h3 class="mcbi-step-title">{t(lang, key)}</h3>'
     return build
+
+
+def small_title_html(key):
+    return lambda lang: f'<h4 class="mcbi-form-title">{t(lang, key)}</h4>'
 
 
 def edit_header_html(lang):
@@ -4057,6 +4440,25 @@ p.mcbi-ok-text::before { content: "✓ "; }
   .mcbi-open { padding: 8px 10px; }
   .mcbi-list th { white-space: nowrap; }
 }
+#mcbi-pilot { align-items: stretch; margin-bottom: 8px; }
+#mcbi-pilot > * { min-width: min(300px, 100%); }
+#mcbi-sample-box { flex: 2 1 300px; padding: 0 !important; }
+#mcbi-sample-box .mcbi-sample-card { height: 100%; box-sizing: border-box; }
+.mcbi-sample-card { display: flex; gap: 14px; align-items: center; }
+.mcbi-sample-card > a { flex: 0 0 132px; padding: 0 !important; margin: 0 !important; }
+.mcbi-sample-card .mcbi-qr { width: 132px; height: 132px; max-width: none; padding: 0;
+  margin: 0; display: block; }
+.mcbi-sample-card div a { padding: 0 !important; margin: 0 !important; }
+.mcbi-sample-card h4 { margin: 8px 0 4px; }
+.mcbi-sample-card p { margin: 0 0 8px; font-size: 13px; color: #526070; }
+.mcbi-sample-link { font-weight: 600; font-size: 14px; color: #1C6230 !important; }
+.mcbi-sample-tag { font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  color: #8A5300; background: #FBF0DC; padding: 4px 10px; border-radius: 999px; }
+.mcbi-sample { background: #FBF0DC; border: 1px solid #EFD5A6; border-radius: 12px;
+  padding: 12px 14px; margin-bottom: 12px; color: #5E3900; font-size: 14px; }
+.mcbi-sample strong { margin-right: 6px; }
+.mcbi-form-title { margin: 4px 0; font-size: 15px; font-weight: 600; color: #101828; }
+p.mcbi-sale-line { margin: 6px 0 0; font-size: 14px; color: #344054; }
 #mcbi-lang .wrap { flex-wrap: nowrap; }
 #mcbi-lang label { padding: 7px 10px; }
 
@@ -4068,7 +4470,13 @@ p.mcbi-ok-text::before { content: "✓ "; }
   .mcbi-brand { min-width: 0; }
   .mcbi-sub { font-size: 11px; line-height: 1.3; }
   .mcbi-badge { font-size: 10px; padding: 4px 8px; white-space: nowrap; }
-  #mcbi-open-signin { margin-left: auto; }
+  #mcbi-topbar { gap: 6px !important; }
+  #mcbi-lang { min-width: 0 !important; width: max-content !important; flex: 0 0 auto !important; }
+  #mcbi-lang .wrap { gap: 6px; }
+  #mcbi-lang label { padding: 7px 8px; }
+  #mcbi-topbar > #mcbi-voice { order: 1; margin-left: auto; }
+  #mcbi-open-signin { order: 2; min-width: 0 !important; width: max-content !important;
+    flex: 0 0 auto !important; padding: 8px 12px; }
   #mcbi-dash-head > :first-child { flex: 1 1 100%; min-width: 100% !important; }
   #mcbi-dash-head button { flex: 1 1 auto; }
   .mcbi-intro h2 { font-size: 22px; }
@@ -4129,7 +4537,7 @@ LAYOUT_HEAD = """<style>
     padding: 16px 28px 24px !important; box-sizing: border-box !important; }
 }
 @media (max-width: 640px) {
-  body .gradio-container .main.app { padding: 12px 12px 90px !important; }
+  body .gradio-container .main.app { padding: 12px 12px 24px !important; }
 }
 </style>"""
 
@@ -4155,6 +4563,61 @@ FORCE_LIGHT_HEAD = """<script>
 })();
 </script>
 <meta name="color-scheme" content="light">"""
+
+
+# Words that Gradio itself puts on the page. It has no Mongolian and follows the
+# browser, not the switch on this page: {English: Mongolian}.
+BUILT_IN_WORDS = {
+    "More tabs": "Бусад цэс", "Settings": "Тохиргоо",
+    "Built with Gradio": "Gradio дээр бүтээв", "Radio": "Сонголт",
+    "Gradio footer navigation": "Доод цэс", "Empty value": "Хоосон",
+    "Drop File Here": "Файлаа энд чирж оруулна уу", "- or -": "- эсвэл -",
+    "or": "эсвэл", "Click to Upload": "Дарж файл сонгоно уу",
+    "Error": "Алдаа", "Warning": "Анхааруулга", "Info": "Мэдээлэл",
+    "Copy": "Хуулах", "Copied": "Хуулсан", "Clear": "Арилгах", "Close": "Хаах",
+    "Cancel": "Болих", "Download": "Татах", "Remove this file": "Файлыг хасах",
+    "Remove file": "Файлыг хасах", "Upload file": "Файл оруулах",
+    "Dismiss": "Хаах", "Loading...": "Ачаалж байна...", "Use via API": "API",
+    "Stop Recording": "Бичлэг зогсоох", "logo": "лого",
+    "Click to upload or drop files": "Дарж эсвэл чирж файл оруулна уу",
+    "Open calendar": "Хуанли нээх", "YYYY-MM-DD": "ОООО-СС-ӨӨ", "Connection lost": "Холболт тасарсан",
+}
+WORDS_HEAD = "<script>(function () { var MN = " + json.dumps(
+    BUILT_IN_WORDS, ensure_ascii=False) + """, EN = {};
+  Object.keys(MN).forEach(function (k) { EN[MN[k]] = EN[MN[k]] || k; });
+  var names = ['aria-label', 'title', 'placeholder', 'alt'], waiting = false;
+  function own(e) { return e && e.closest('.mcbi-passport, .mcbi-table, #mcbi-voice, script, style'); }
+  function run() {
+    waiting = false;
+    var r = document.querySelector('#mcbi-lang input:checked');
+    if (!r) return;
+    var mn = r.value === 'mn', words = mn ? MN : EN;
+    document.documentElement.lang = mn ? 'mn' : 'en';
+    function change(old) {
+      var word = old.trim();
+      if (word === 'common.complete') return mn ? 'Бэлэн' : 'Done';
+      return Object.prototype.hasOwnProperty.call(words, word) ? old.replace(word, words[word]) : old;
+    }
+    var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n, v;
+    while ((n = walk.nextNode())) {
+      v = change(n.data);
+      if (v !== n.data && !own(n.parentElement)) n.data = v;
+    }
+    document.querySelectorAll('[aria-label],[title],[placeholder],[alt]').forEach(function (e) {
+      names.forEach(function (a) {
+        var old = e.getAttribute(a);
+        if (old && (v = change(old)) !== old && !own(e)) e.setAttribute(a, v);
+      });
+    });
+  }
+  function soon() { if (!waiting) { waiting = true; setTimeout(run, 60); } }
+  function watch() {
+    new MutationObserver(soon).observe(document.body, {childList: true, subtree: true,
+      characterData: true, attributes: true, attributeFilter: names});
+    document.addEventListener('change', soon, true); soon();
+  }
+  if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
+})();</script>"""
 
 
 # ---------- Language-aware components ----------
@@ -4197,7 +4660,7 @@ ERROR_SLOTS = {}
 def edited(box):
     """The event for "the user changed this box". Gradio 6.34 misses the first
     input event of a text box, so text boxes use the change event."""
-    return box.change if isinstance(box, gr.Textbox) else box.input
+    return box.change if isinstance(box, (gr.Textbox, gr.DateTime)) else box.input
 
 
 @contextmanager
@@ -4254,6 +4717,17 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
 
         # ---------- Dashboard (opens first; public counts + own batteries) ----------
         with mk(gr.Tab, {"label": "tab_dash"}, id="dashboard") as dash_tab:
+            # What the pilot is, for a shop, and a passport anyone can try
+            with gr.Row(elem_id="mcbi-pilot"):
+                with gr.Column(scale=3, min_width=300, elem_classes="mcbi-card"):
+                    mk(gr.HTML, {"value": intro_html("pilot_title", "pilot_text")})
+                    join_button = mk(gr.Button, {"value": "btn_join"},
+                                     variant="primary", size="lg",
+                                     elem_id="mv-join-button")
+                mk(gr.HTML, {"value": sample_html}, elem_id="mcbi-sample-box")
+            join_button.click(fn=lambda: gr.Tabs(selected="organization"),
+                              inputs=[], outputs=main_tabs
+                              ).then(fn=None, js=SCROLL_TOP_JS)
             with gr.Row(equal_height=True, elem_id="mcbi-dash-head"):
                 mk(gr.HTML, {"value": intro_html("dash_title", "dash_intro")})
                 dash_button = mk(gr.Button, {"value": "btn_dash"},
@@ -4285,7 +4759,7 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     scale=1, size="lg",
                     elem_id="mv-lookup-button"
                 )
-            lookup_card = gr.HTML(lookup_empty(L0))
+            lookup_card = gr.HTML(message_card(t(L0, "lookup_sample")))
             lookup_link = mk(
                 gr.Textbox,
                 {"label": "public_link", "info": "public_link_info"},
@@ -4457,6 +4931,26 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     with field_box("manufacturer_address"):
                         address = mk(gr.Textbox, {"label": "mfr_address"})
 
+                with mk(gr.Accordion, {"label": "sale_acc"}, open=False,
+                        elem_id="mv-sale-acc"):
+                    mk(gr.Markdown, {"value": "sale_note"})
+                    with gr.Row():
+                        with field_box("sold_on"):
+                            sold_on = mk(
+                                gr.DateTime, {"label": label_of("sold_on")},
+                                include_time=False, type="string", elem_id="mv-sold-on")
+                        with field_box("buyer_type"):
+                            buyer_type = mk(
+                                gr.Dropdown, {"label": label_of("buyer_type"),
+                                              "info": "buyer_info",
+                                              "choices": code_choices("buyer_type", empty=True)},
+                                value=None, elem_id="mv-buyer-type")
+                        with field_box("return_terms"):
+                            return_terms = mk(
+                                gr.Dropdown, {"label": label_of("return_terms"),
+                                              "choices": code_choices("return_terms", empty=True)},
+                                value=None, elem_id="mv-return-terms")
+
             with gr.Column(elem_classes="mcbi-card"):
                 mk(gr.HTML, {"value": step_html(4, "step4")})
                 form_message = gr.HTML("", elem_classes="mcbi-err")
@@ -4500,14 +4994,16 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                 granularity, model_id, batch_number, serial_number,
                 country, manufacture_date, status, carbon, recycled, soh,
                 address, name, brand, ean, quantity,
-                factory_code, weight_source, no_serial
+                factory_code, weight_source, no_serial,
+                sold_on, buyer_type, return_terms
             ]
             error_slots = [form_message] + [ERROR_SLOTS[f] for f in ERROR_FIELDS]
             field_of = dict(zip(ERROR_FIELDS, [
                 category, chemistry, weight, capacity, voltage, granularity,
                 model_id, batch_number, serial_number, name, brand, ean,
                 quantity, country, manufacture_date, carbon, recycled, soh,
-                address, factory_code, weight_source]))
+                address, factory_code, weight_source, sold_on, buyer_type,
+                return_terms]))
             # A message disappears as soon as its field is corrected
             for field, box in field_of.items():
                 edited(box)(fn=None, js="() => ['', '']",
@@ -4619,6 +5115,43 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                                      interactive=False, elem_id="mv-mine-prev")
                     next_button = mk(gr.Button, {"value": "btn_next"}, size="sm",
                                      interactive=False, elem_id="mv-mine-next")
+            with gr.Column(visible=False, elem_classes="mcbi-card",
+                           elem_id="mcbi-sale") as sale_box:
+                sale_summary = gr.HTML("")
+                sale_message = gr.HTML("", elem_classes="mcbi-err")
+                with gr.Row():
+                    with gr.Column(min_width=280) as sale_form:
+                        mk(gr.HTML, {"value": small_title_html("sale_form")})
+                        sale_day = mk(gr.DateTime, {"label": label_of("sold_on", " *")},
+                                      include_time=False, type="string",
+                                      elem_id="mv-sale-day")
+                        sale_buyer = mk(gr.Radio, {
+                            "label": label_of("buyer_type", " *"), "info": "buyer_info",
+                            "choices": code_choices("buyer_type")},
+                            value=None, elem_id="mv-sale-buyer")
+                        sale_terms = mk(gr.Radio, {
+                            "label": label_of("return_terms", " *"),
+                            "choices": code_choices("return_terms")},
+                            value=None, elem_id="mv-sale-terms")
+                        sale_button = mk(gr.Button, {"value": "btn_save_sale"},
+                                         variant="primary", elem_id="mv-sale-save")
+                    with gr.Column(min_width=280) as return_form:
+                        mk(gr.HTML, {"value": small_title_html("return_form")})
+                        return_day = mk(gr.DateTime, {"label": label_of("returned_on", " *")},
+                                        include_time=False, type="string",
+                                        elem_id="mv-return-day")
+                        return_to = mk(gr.Radio, {
+                            "label": label_of("returned_to", " *"),
+                            "choices": code_choices("returned_to")},
+                            value=None, elem_id="mv-return-to")
+                        return_what = mk(gr.Radio, {
+                            "label": label_of("returned_battery", " *"),
+                            "choices": code_choices("returned_battery")},
+                            value="exchange", elem_id="mv-return-what")
+                        return_button = mk(gr.Button, {"value": "btn_save_return"},
+                                           variant="primary", elem_id="mv-return-save")
+            sale_outputs = [sale_box, sale_summary, sale_form, sale_day, sale_buyer,
+                            sale_terms, return_form, return_day, return_to, return_what]
             mine_detail = gr.HTML("", elem_id="mcbi-mine-detail")
             with gr.Column(visible=False) as mine_tools:
                 with mk(gr.Accordion, {"label": "mine_edit"}, open=False,
@@ -4668,14 +5201,27 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                     outputs=mine_list_outputs)
 
             def open_mine(session, lang, event: gr.EventData):
-                return (*show_mine(session, str(event._data["id"]), lang), "", "", "", "")
+                battery_id = str(event._data["id"])
+                return (*show_mine(session, battery_id, lang), "", "", "", "", "",
+                        *show_sale(session, battery_id, lang))
 
             mine_table.click(
                 fn=open_mine, inputs=[session, lang],
                 outputs=mine_detail_outputs + [mine_message, ask_message,
-                                               mine_reason, ask_reason]
-            ).then(fn=None, js="""() => document.getElementById('mcbi-mine-detail')
+                                               mine_reason, ask_reason,
+                                               sale_message] + sale_outputs
+            ).then(fn=None, js="""() => document.getElementById('mcbi-sale')
                 ?.scrollIntoView({block: 'start', behavior: 'smooth'})""")
+            for button, save, boxes in (
+                    (sale_button, save_sale, [sale_day, sale_buyer, sale_terms]),
+                    (return_button, save_return, [return_day, return_to, return_what])):
+                button.click(
+                    fn=save, inputs=[session, mine_id] + boxes + [lang],
+                    outputs=[sale_message, mine_detail] + sale_outputs
+                ).then(fn=mine_list, inputs=[session] + mine_filters + [mine_page, lang],
+                       outputs=mine_list_outputs
+                ).then(fn=show_mine, inputs=[session, mine_id, lang],
+                       outputs=mine_detail_outputs)
             mine_field.change(fn=field_editor, inputs=[session, mine_id, mine_field, lang],
                               outputs=[mine_value, mine_pick, mine_message])
             # Typing removes the old message; emptying the box after a
@@ -4689,7 +5235,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
                                       mine_pick, mine_reason, lang],
                 outputs=[mine_message, mine_detail, mine_reason]
             ).then(fn=mine_list, inputs=[session] + mine_filters + [mine_page, lang],
-                   outputs=mine_list_outputs)
+                   outputs=mine_list_outputs
+            ).then(fn=show_sale, inputs=[session, mine_id, lang], outputs=sale_outputs)
             ask_button.click(
                 fn=request_status, inputs=[session, mine_id, ask_status, ask_reason, lang],
                 outputs=[ask_message, mine_detail, ask_status, ask_reason])
@@ -4840,18 +5387,19 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
         # ---------- Organization onboarding ----------
         with mk(gr.Tab, {"label": "tab_org"}, id="organization") as org_tab:
             mk(gr.HTML, {"value": intro_html("org_title", "org_intro")})
-            org_name_input = mk(gr.Textbox, {"label": "org_name"})
-            org_email_input = mk(gr.Textbox, {"label": "org_email"})
+            mk(gr.Markdown, {"value": "required_note"})
+            org_name_input = mk(gr.Textbox, {"label": required("org_name")})
+            org_email_input = mk(gr.Textbox, {"label": required("org_email")})
             org_password_input = mk(
-                gr.Textbox, {"label": "org_password_new"}, type="password"
+                gr.Textbox, {"label": required("org_password_new")}, type="password"
             )
             with gr.Row():
                 org_kind_input = mk(
                     gr.Dropdown,
-                    {"choices": kind_choices, "label": "org_kind"},
+                    {"choices": kind_choices, "label": required("org_kind")},
                     value=None
                 )
-                org_country_input = mk(gr.Textbox, {"label": "org_country"})
+                org_country_input = mk(gr.Textbox, {"label": required("org_country")})
             with gr.Row():
                 org_id_scheme_input = gr.Dropdown(
                     choices=[("—", "")] + [(x, x) for x in OPERATOR_ID_SCHEMES],
@@ -4862,7 +5410,7 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
             mk(gr.HTML, {"value": lambda lang: (
                 f'<p class="mcbi-small">{t(lang, "org_legal_links")}</p>')})
             org_accept_input = mk(
-                gr.Checkbox, {"label": "org_accept"}, value=False
+                gr.Checkbox, {"label": required("org_accept")}, value=False
             )
             org_signup_result = mk(
                 gr.Textbox, {"label": "result"}, interactive=False
@@ -5084,7 +5632,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
         ).then(fn=dashboard_html, inputs=[session, lang], outputs=dash_out
         ).then(fn=mine_first, inputs=[session] + mine_filters + [lang],
                outputs=mine_list_outputs)
-    mine_wipe = mine_detail_outputs + [mine_message, ask_message]
+    mine_wipe = mine_detail_outputs + [mine_message, ask_message, sale_message,
+                                       sale_box, sale_summary]
     signout_button.click(
         fn=sign_out,
         inputs=lang,
@@ -5095,7 +5644,8 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
         outputs=[sl_market, sl_mine, sl_offer_result, sl_ask_result]).then(
         # nothing about the organization's batteries stays on screen
         fn=lambda: ("", "", gr.update(visible=False), gr.update(choices=[], value=None),
-                    "", ""), inputs=[], outputs=mine_wipe).then(
+                    "", "", "", gr.update(visible=False), ""),
+        inputs=[], outputs=mine_wipe).then(
         fn=mine_first, inputs=[session] + mine_filters + [lang],
         outputs=mine_list_outputs).then(
         fn=dashboard_html, inputs=[session, lang], outputs=dash_out)
@@ -5106,8 +5656,12 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
     # three identification labels, the looked-up record, the result card and
     # the "signed in as" line.
 
-    def switch_language(chosen, lookup_value, level, last, org):
-        card, _link = find_battery(lookup_value, chosen)
+    def switch_language(chosen, lookup_value, shown_link, level, last, org):
+        # The sample ID waits in the box; its passport opens only after "Find"
+        if lookup_value == SAMPLE_ID and not shown_link:
+            card = message_card(t(chosen, "lookup_sample"))
+        else:
+            card, _link = find_battery(lookup_value, chosen)
         result_html = ""
         if last:
             result_html = private_card(
@@ -5125,18 +5679,19 @@ with gr.Blocks(title="MCBI EPR Portal") as demo:
 
     lang.change(
         fn=switch_language,
-        inputs=[lang, lookup_id, granularity, last_result, session],
+        inputs=[lang, lookup_id, lookup_link, granularity, last_result, session],
         outputs=[component for component, _spec in TRANSLATABLE] + [
             level_hint_box, model_id, batch_number, serial_number,
             lookup_card, result_card, account_md
         ],
     ).then(fn=None, inputs=lang, js=LANG_URL_JS).then(
         fn=dashboard_html, inputs=[session, lang], outputs=dash_out).then(
-        fn=lambda: [""] * (len(error_slots) + 2), inputs=[],
-        outputs=error_slots + [mine_message, ask_message]).then(
+        fn=lambda: [""] * (len(error_slots) + 3), inputs=[],
+        outputs=error_slots + [mine_message, ask_message, sale_message]).then(
         fn=mine_list, inputs=[session] + mine_filters + [mine_page, lang],
         outputs=mine_list_outputs).then(
-        fn=show_mine, inputs=[session, mine_id, lang], outputs=mine_detail_outputs)
+        fn=show_mine, inputs=[session, mine_id, lang], outputs=mine_detail_outputs).then(
+        fn=show_sale, inputs=[session, mine_id, lang], outputs=sale_outputs)
 
     demo.load(
         fn=load_battery_from_url,
@@ -5167,7 +5722,10 @@ port = int(os.getenv("PORT", "10000"))
 app = gr.mount_gradio_app(
     api, demo, path="/",
     ssr_mode=False, pwa=True, css=CSS, theme=THEME,
-    head=LAYOUT_HEAD + TOAST_HEAD + FORCE_LIGHT_HEAD + VOICE_HEAD
+    # Gradio would otherwise keep lists, sales and admin results in the
+    # browser after sign-out; shops may share a computer.
+    run_history=False,
+    head=LAYOUT_HEAD + TOAST_HEAD + FORCE_LIGHT_HEAD + WORDS_HEAD + VOICE_HEAD
 )
 
 if __name__ == "__main__":

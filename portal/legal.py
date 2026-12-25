@@ -8,13 +8,13 @@ or company-specific is hard-coded in the public repository:
     LEGAL_CONTACT_EMAIL     contact and privacy e-mail address       (required)
     LEGAL_HOSTING_REGION    where the server and database run,
                             for example "Frankfurt, Germany (EU)"    (required)
+    LEGAL_EFFECTIVE_DATE    first day the texts apply, YYYY-MM-DD    (required)
+    LEGAL_CONTACT_PHONE     contact phone number (left out when not set)
     LEGAL_COMPANY_NAME      legal name (has a default)
     LEGAL_REPRESENTATIVE    person who represents the company (has a default)
-    LEGAL_REVIEWED          set to "true" after a lawyer has reviewed the texts
 
-While a required value is missing, or LEGAL_REVIEWED is not "true", every
-legal page shows a "draft" notice at the top. That keeps the pages honest
-until they are complete.
+While a required value is missing, every legal page says at the top that the
+texts are not in force yet.
 
 When the texts change in a way users must accept again, change
 LEGAL_VERSION. New organizations store the version they accepted.
@@ -23,10 +23,10 @@ LEGAL_VERSION. New organizations store the version they accepted.
 import html
 import os
 
-LEGAL_VERSION = "2026-12-20"
+LEGAL_VERSION = "2026-12-25"
 
 REQUIRED = ("LEGAL_COMPANY_ADDRESS", "LEGAL_COMPANY_REG_NO",
-            "LEGAL_CONTACT_EMAIL", "LEGAL_HOSTING_REGION")
+            "LEGAL_CONTACT_EMAIL", "LEGAL_HOSTING_REGION", "LEGAL_EFFECTIVE_DATE")
 
 DEFAULTS = {
     "LEGAL_COMPANY_NAME": "Mongolia Circular Battery Initiative LLC "
@@ -50,12 +50,43 @@ def is_complete():
     return all((os.getenv(n) or "").strip() for n in REQUIRED)
 
 
-def is_final():
-    return is_complete() and (os.getenv("LEGAL_REVIEWED") or "").lower() == "true"
+def _phone_row(lang):
+    phone = (os.getenv("LEGAL_CONTACT_PHONE") or "").strip()
+    label = "Phone" if lang == "en" else "Утас"
+    return f"<tr><th>{label}</th><td>{html.escape(phone)}</td></tr>" if phone else ""
 
 
-def _fields(lang):
+ACCESS_ROWS = {
+    "en": (("public", "Public", "Anyone who scans the QR code or knows the Battery ID"),
+           ("interest", "Authorised users",
+            "Approved recyclers and repair / second-life operators, with their own "
+            "account; also the registering organization and MCBI"),
+           ("owner", "Organization only", "The organization that registered the battery, and MCBI")),
+    "mn": (("public", "Нийтэд", "QR кодыг уншуулсан эсвэл батарейн ID-г мэдэх хэн ч"),
+           ("interest", "Эрх бүхий хэрэглэгчид",
+            "Зөвшөөрөгдсөн дахин боловсруулагч, засварлагч / дахин ашиглагч (өөрийн "
+            "нэвтрэх эрхээр); мөн бүртгэсэн байгууллага, MCBI"),
+           ("owner", "Зөвхөн байгууллага", "Батарейг бүртгэсэн байгууллага ба MCBI")),
+}
+
+
+def access_table(lang, columns):
+    """Who sees which field. columns comes from the table the portal itself
+    uses, so this page cannot say anything else than what the portal does."""
+    head = (("Access", "Who", "Fields") if lang == "en"
+            else ("Түвшин", "Хэн харах вэ", "Талбарууд"))
+    rows = "".join(
+        f"<tr><td><strong>{name}</strong></td><td>{who}</td>"
+        f"<td>{html.escape('; '.join(columns.get(level, ())))}</td></tr>"
+        for level, name, who in ACCESS_ROWS[lang])
+    return ("<table><tr>" + "".join(f"<th>{x}</th>" for x in head) + f"</tr>{rows}</table>")
+
+
+def _fields(lang, columns):
     return {
+        "access_table": access_table(lang, columns),
+        "phone_row": _phone_row(lang),
+        "effective": _value("LEGAL_EFFECTIVE_DATE", lang),
         "company": _value("LEGAL_COMPANY_NAME", lang),
         "address": _value("LEGAL_COMPANY_ADDRESS", lang),
         "reg_no": _value("LEGAL_COMPANY_REG_NO", lang),
@@ -78,9 +109,9 @@ TEXTS = {
         "nav_impressum": "Legal notice",
         "nav_portal": "Back to the portal",
         "other_lang": "Монгол",
-        "draft": "Draft. This page is still being completed and has not yet "
-                 "been reviewed by a lawyer.",
-        "updated": "Version {version}",
+        "draft": "Not in force yet: some details on this page have not been "
+                 "set.",
+        "updated": "Version {version} · Effective from {effective}",
 
         "privacy_title": "Privacy policy",
         "privacy": """
@@ -134,7 +165,12 @@ registration and passport service to the registering organization</td>
 <td>On behalf of the registering organization (Art. 28)</td></tr>
 </table>
 <p>Visitors who only scan a QR code or look up a battery do not need an
-account. They see only the public fields of a record.</p>
+account. They see only the public fields of a record. The
+<a href="/terms?lang=en#access">terms of use</a> list who can see which field.</p>
+<p><strong>Buyers of batteries.</strong> We do not collect a buyer's name, phone
+number, address or any other contact detail. For a sale a shop records only the
+date, the shop, the type of buyer (individual or organization) and the take-back
+terms. The sale and the type of buyer are never public.</p>
 
 <h2>4. Cookies and tracking</h2>
 <p>The portal does not use advertising, analytics or tracking cookies and does
@@ -233,10 +269,21 @@ scans its QR code or knows its ID. Do not enter confidential information in
 public fields.</li>
 <li>You are responsible for the data you enter being correct and for having
 the right to enter it.</li>
+<li>Do not enter a buyer's name, phone number or other personal details in any
+field. For a sale the portal records only the date, the shop, whether the buyer
+is an individual or an organization, and the take-back terms.</li>
 <li>Where battery records contain personal data, MCBI processes it on your
 behalf under a data processing agreement, which we provide on request.</li>
 <li>You can ask for an export of your organization's records at any time.</li>
 </ul>
+
+<h3 id="access">Who can see which field</h3>
+{access_table}
+<p>Authorised users read these fields in the machine-readable record (JSON)
+after signing in. If your organization offers a battery in the "Second life"
+tab, all approved organizations also see its Battery ID, category, chemistry,
+energy, state of health, the price and note you enter, the listing date and
+your country, but not your name.</p>
 
 <h2>5. No guarantee of legal compliance</h2>
 <p>The portal follows the structure of the EU Battery Regulation
@@ -276,6 +323,7 @@ a separate pilot agreement says otherwise.</p>
 <tr><th>Registration number</th><td>{reg_no}</td></tr>
 <tr><th>Represented by</th><td>{rep}</td></tr>
 <tr><th>E-mail</th><td>{email}</td></tr>
+{phone_row}
 <tr><th>Website</th><td><a href="https://mcbis.org">mcbis.org</a></td></tr>
 </table>
 <p>The portal is a pilot prototype. It does not sell goods or services and
@@ -289,9 +337,9 @@ does not collect payments.</p>
         "nav_impressum": "Хууль ёсны мэдээлэл",
         "nav_portal": "Портал руу буцах",
         "other_lang": "English",
-        "draft": "Төсөл. Энэ хуудсыг гүйцээж байгаа бөгөөд хуульчаар хараахан "
-                 "хянуулаагүй байна.",
-        "updated": "Хувилбар {version}",
+        "draft": "Хараахан хүчин төгөлдөр болоогүй: энэ хуудасны зарим "
+                 "мэдээллийг оруулаагүй байна.",
+        "updated": "Хувилбар {version} · Хүчин төгөлдөр болох огноо: {effective}",
 
         "privacy_title": "Нууцлалын бодлого",
         "privacy": """
@@ -345,7 +393,13 @@ does not collect payments.</p>
 нэрийн өмнөөс (28-р зүйл)</td></tr>
 </table>
 <p>Зөвхөн QR код уншуулж эсвэл батарей хайж байгаа зочинд бүртгэл хэрэггүй.
-Тэд бүртгэлийн зөвхөн нийтийн талбаруудыг харна.</p>
+Тэд бүртгэлийн зөвхөн нийтийн талбаруудыг харна. Аль талбарыг хэн харахыг
+<a href="/terms?lang=mn#access">үйлчилгээний нөхцөлд</a> жагсаасан.</p>
+<p><strong>Батарей худалдан авагч.</strong> Бид худалдан авагчийн нэр, утас, хаяг
+болон бусад холбоо барих мэдээллийг авдаггүй. Дэлгүүр борлуулалтын хувьд зөвхөн
+огноо, дэлгүүр, худалдан авагчийн төрөл (хувь хүн эсвэл байгууллага), буцаан авах
+нөхцөлийг бүртгэнэ. Борлуулалт болон худалдан авагчийн төрөл нийтэд хэзээ ч
+харагдахгүй.</p>
 
 <h2>4. Күүки ба хяналт</h2>
 <p>Портал нь зар сурталчилгаа, статистик эсвэл хянах күүки ашигладаггүй,
@@ -448,12 +502,24 @@ Data Privacy Framework-д, түүнийг ашиглах боломжгүй үе
 мэдээлэл бүү оруулаарай.</li>
 <li>Та өөрийн оруулсан мэдээлэл зөв байх, мөн түүнийг оруулах эрхтэй байх
 үүрэгтэй.</li>
+<li>Худалдан авагчийн нэр, утасны дугаар болон бусад хувийн мэдээллийг аль ч
+талбарт бүү оруулаарай. Борлуулалтын хувьд портал зөвхөн огноо, дэлгүүр,
+худалдан авагч хувь хүн үү, байгууллага уу гэдэг, мөн буцаан авах нөхцөлийг
+бүртгэнэ.</li>
 <li>Батарейн бүртгэлд хувийн мэдээлэл агуулагдвал MCBI түүнийг мэдээлэл
 боловсруулах гэрээний дагуу таны нэрийн өмнөөс боловсруулна. Энэ гэрээг
 хүсэлтээр өгнө.</li>
 <li>Та хүссэн үедээ байгууллагынхаа бүртгэлийг экспортлон авахыг хүсч
 болно.</li>
 </ul>
+
+<h3 id="access">Аль талбарыг хэн харах вэ</h3>
+{access_table}
+<p>Эрх бүхий хэрэглэгчид эдгээр талбарыг нэвтэрсний дараа машин уншихуйц
+бүртгэлээс (JSON) харна. Танай байгууллага батарейг "Хоёр дахь амьдрал" хэсэгт
+санал болговол зөвшөөрөгдсөн бүх байгууллага уг батарейн ID, ангилал, химийн
+төрөл, энерги, эрүүл мэндийн төлөв (SoH), таны бичсэн үнэ, тэмдэглэл, нийтэлсэн
+огноо, танай улсыг харна. Танай нэр харагдахгүй.</p>
 
 <h2>5. Хуульд нийцэх баталгаа өгөхгүй</h2>
 <p>Портал нь ЕХ-ны Батарейн журам (EU) 2023/1542 болон холбогдох стандартуудын
@@ -495,6 +561,7 @@ Data Privacy Framework-д, түүнийг ашиглах боломжгүй үе
 <tr><th>Бүртгэлийн дугаар</th><td>{reg_no}</td></tr>
 <tr><th>Төлөөлөгч</th><td>{rep}</td></tr>
 <tr><th>Имэйл</th><td>{email}</td></tr>
+{phone_row}
 <tr><th>Вэбсайт</th><td><a href="https://mcbis.org">mcbis.org</a></td></tr>
 </table>
 <p>Портал нь туршилтын прототип юм. Бараа, үйлчилгээ худалддаггүй бөгөөд
@@ -519,6 +586,7 @@ nav a { color:var(--navy); }
 nav a[aria-current] { font-weight:700; text-decoration:none; color:var(--ink); }
 h1 { font-size: 28px; margin: 24px 0 4px; }
 h2 { font-size: 19px; margin: 28px 0 8px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
 .version { color:var(--quiet); font-size:14px; margin:0 0 16px; }
 .draft { background:var(--warn-bg); color:var(--warn); border-radius:8px;
   padding:10px 14px; margin:16px 0; font-size:14px; }
@@ -534,12 +602,13 @@ th { font-weight:600; }
 """
 
 
-def render_page(page, lang):
-    """Return the full HTML document for one legal page."""
+def render_page(page, lang, columns):
+    """The full HTML document for one legal page. columns: {access level:
+    [field labels in this language]}."""
     lang = lang if lang in TEXTS else "en"
     page = page if page in PAGES else "privacy"
     text = TEXTS[lang]
-    fields = _fields(lang)
+    fields = _fields(lang, columns)
     other = "mn" if lang == "en" else "en"
     links = []
     for name in PAGES:
@@ -549,7 +618,7 @@ def render_page(page, lang):
     links.append(f'<a href="/?lang={lang}">{text["nav_portal"]}</a>')
     links.append(f'<a href="/{page}?lang={other}" lang="{other}">'
                  f'{text["other_lang"]}</a>')
-    draft = "" if is_final() else f'<p class="draft">{text["draft"]}</p>'
+    draft = "" if is_complete() else f'<p class="draft">{text["draft"]}</p>'
     body = text[page].format(**fields)
     title = text[page + "_title"]
     return f"""<!doctype html>
