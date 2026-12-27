@@ -148,7 +148,13 @@ def test_legal_pages(app, monkeypatch):
                  "LEGAL_HOSTING_REGION"):
         monkeypatch.setenv(name, "x")
     monkeypatch.delenv("LEGAL_EFFECTIVE_DATE", raising=False)
+    monkeypatch.delenv("LEGAL_CONTACT_PHONE", raising=False)
+    text = client.get("/impressum?lang=en").text
+    assert "Effective from 2026-12-27" in text and "Phone" not in text
+    assert "Not in force yet" not in text
+    monkeypatch.delenv("LEGAL_CONTACT_EMAIL")
     assert "Not in force yet" in client.get("/terms?lang=en").text
+    monkeypatch.setenv("LEGAL_CONTACT_EMAIL", "x")
     monkeypatch.setenv("LEGAL_EFFECTIVE_DATE", "2027-01-15")
     monkeypatch.setenv("LEGAL_CONTACT_PHONE", "+000 000")
     for lang in ("en", "mn"):

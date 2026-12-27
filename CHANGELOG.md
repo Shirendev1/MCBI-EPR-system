@@ -3,7 +3,7 @@
 N-064 нь MCBI төслийн COP17 дугаар. Програмын хувилбарыг тусад нь дугаарлана.
 N-064 is the COP17 project number. Program versions are numbered separately.
 
-## v0.66.0 (туршилтын орчинд, гаргаагүй / not released)
+## v0.66.0 (2026-12-27)
 
 Улаанбаатарын нэг дэлгүүрийн туршилтад зориулсан. / For a pilot with one shop in Ulaanbaatar.
 
@@ -18,7 +18,7 @@ N-064 is the COP17 project number. Program versions are numbered separately.
 
 ### Өөрчилсөн / Changed
 - **JSON API:** бүртгэсэн байгууллагын `accessLevel` нь `interest` биш `owner`; шинэ `saleAndTakeBack` бүлэг. Борлуулалтыг зөвхөн бүртгэсэн байгууллага, админ харна.
-- Хуулийн хуудасны «Төсөл» тэмдэглэл `LEGAL_EFFECTIVE_DATE`-ээс хамаарна. `LEGAL_REVIEWED` хэрэглэхээ больсон.
+- Хуулийн хуудасны «Төсөл» тэмдэглэлийг авсан; хүчинтэй огноо 2026-12-27. `LEGAL_REVIEWED` хэрэглэхээ больсон.
 - «Дуугаар» товч дээд мөрөнд байрлана. Gradio-гийн англи үгсийг монголоор харуулна.
 - Gradio-гийн «Runs» түүхийг унтраасан: хөтөч дээр жагсаалт, админы үр дүн үлддэг байсан.
 

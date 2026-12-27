@@ -8,7 +8,7 @@ or company-specific is hard-coded in the public repository:
     LEGAL_CONTACT_EMAIL     contact and privacy e-mail address       (required)
     LEGAL_HOSTING_REGION    where the server and database run,
                             for example "Frankfurt, Germany (EU)"    (required)
-    LEGAL_EFFECTIVE_DATE    first day the texts apply, YYYY-MM-DD    (required)
+    LEGAL_EFFECTIVE_DATE    first day the texts apply, YYYY-MM-DD    (has a default)
     LEGAL_CONTACT_PHONE     contact phone number (left out when not set)
     LEGAL_COMPANY_NAME      legal name (has a default)
     LEGAL_REPRESENTATIVE    person who represents the company (has a default)
@@ -23,7 +23,7 @@ LEGAL_VERSION. New organizations store the version they accepted.
 import html
 import os
 
-LEGAL_VERSION = "2026-12-25"
+LEGAL_VERSION = "2026-12-27"
 
 REQUIRED = ("LEGAL_COMPANY_ADDRESS", "LEGAL_COMPANY_REG_NO",
             "LEGAL_CONTACT_EMAIL", "LEGAL_HOSTING_REGION", "LEGAL_EFFECTIVE_DATE")
@@ -33,6 +33,7 @@ DEFAULTS = {
                           "(«Монголын тойрог батарейн санаачилга» ХХК)",
     "LEGAL_REPRESENTATIVE": "Enkhtsetseg Shirendev (Ширэндэвийн Энхцэцэг), "
                             "Founder and CEO",
+    "LEGAL_EFFECTIVE_DATE": "2026-12-27",
 }
 
 PAGES = ("privacy", "terms", "impressum")
@@ -47,7 +48,7 @@ def _value(name, lang):
 
 
 def is_complete():
-    return all((os.getenv(n) or "").strip() for n in REQUIRED)
+    return all((os.getenv(n) or DEFAULTS.get(n) or "").strip() for n in REQUIRED)
 
 
 def _phone_row(lang):
