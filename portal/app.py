@@ -45,7 +45,7 @@ PORTAL_URL = os.getenv(
 ).rstrip("/")
 
 # Version of the program. N-064 is the COP17 project number, not a version.
-VERSION = "0.66.0"
+VERSION = "0.66.1"
 
 CATEGORIES = ("SLI", "EV", "LMT", "Stationary", "Industrial", "Consumer")
 CHEMISTRIES = ("LFP", "NMC", "NCA", "LCO", "LMO", "Lead-acid", "Other")
@@ -211,6 +211,9 @@ TEXT = {
         "th_registered": "Registered",
         "th_status": "Status",
         "dash_total": "Batteries registered",
+        "dash_sold": "Batteries sold",
+        "dash_in_stock": "In stock, not yet sold",
+        "dash_returned": "Old batteries returned",
         "dash_orgs": "Approved organizations",
         "dash_energy": "Total energy",
         "dash_weight": "Total weight",
@@ -568,6 +571,9 @@ TEXT = {
         "th_registered": "Бүртгэсэн",
         "th_status": "Төлөв",
         "dash_total": "Бүртгэгдсэн батарей",
+        "dash_sold": "Зарагдсан батарей",
+        "dash_in_stock": "Нөөцөд байгаа, зарагдаагүй",
+        "dash_returned": "Буцаж ирсэн хуучин батарей",
         "dash_orgs": "Зөвшөөрөгдсөн байгууллага",
         "dash_energy": "Нийт эрчим хүч",
         "dash_weight": "Нийт жин",
@@ -2756,6 +2762,19 @@ def dashboard_html(org, lang):
                         "COALESCE(SUM(capacity_kwh*COALESCE(quantity,1)),0), "
                         "COALESCE(SUM(weight*COALESCE(quantity,1)),0) FROM batteries")
             total, kwh, kg = cur.fetchone()
+            cur.execute("""
+                SELECT
+                    COALESCE(SUM(CASE WHEN sold_on IS NOT NULL
+                                      THEN COALESCE(quantity,1) ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN status = 'original'
+                                           AND sold_on IS NULL
+                                           AND returned_on IS NULL
+                                      THEN COALESCE(quantity,1) ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN returned_on IS NOT NULL
+                                      THEN COALESCE(quantity,1) ELSE 0 END),0)
+                FROM batteries
+            """)
+            sold, in_stock, returned = cur.fetchone()
             cur.execute("SELECT COUNT(*) FROM organizations WHERE approved")
             orgs = cur.fetchone()[0]
             cur.execute("SELECT COALESCE(SUM(COALESCE(quantity,1)),0) FROM batteries "
@@ -2782,13 +2801,18 @@ def dashboard_html(org, lang):
     updated = t(lang, "dash_updated",
                 time=datetime.now(LOCAL_TZ).strftime("%Y-%m-%d %H:%M"),
                 tz=LOCAL_TZ.key)
-    if not total:
-        return (f'<div class="mcbi-empty"><strong>{t(lang, "dash_empty")}</strong>'
-                f'<br><span>{updated}</span></div>')
 
     def tile(key, value):
         return (f'<div class="mcbi-tile"><span>{t(lang, key)}</span>'
                 f'<strong>{value}</strong></div>')
+
+    sales_tiles = (tile("dash_sold", f"{sold:,}")
+                   + tile("dash_in_stock", f"{in_stock:,}")
+                   + tile("dash_returned", f"{returned:,}"))
+    if not total:
+        return (f'<div class="mcbi-tiles">{sales_tiles}</div>'
+                f'<div class="mcbi-empty"><strong>{t(lang, "dash_empty")}</strong>'
+                f'<br><span>{updated}</span></div>')
 
     def known(name_fn):
         return lambda code: name_fn(lang, code) if code else "—"
@@ -2796,7 +2820,8 @@ def dashboard_html(org, lang):
     def amount(x):
         return f"{x:,.2f}".rstrip("0").rstrip(".")
 
-    tiles = (tile("dash_total", f"{total:,}") + tile("dash_orgs", orgs)
+    tiles = (tile("dash_total", f"{total:,}") + sales_tiles
+             + tile("dash_orgs", orgs)
              + tile("dash_energy", f"{amount(kwh)} kWh")
              + tile("dash_weight", f"{amount(kg)} kg")
              + tile("dash_offers", f"{offers:,}"))

@@ -65,6 +65,40 @@ def test_sale_and_return_later(app, orgs, register, sql):
     assert "Хувь хүн" in page and "Дахин боловсруулагч" in page and "individual" not in page
 
 
+def test_dashboard_sales_stock_returns_and_public_privacy(app, orgs, register, sql):
+    languages = (
+        ("en", ("Batteries sold", "In stock, not yet sold", "Old batteries returned")),
+        ("mn", ("Зарагдсан батарей", "Нөөцөд байгаа, зарагдаагүй",
+                "Буцаж ирсэн хуучин батарей")),
+    )
+    for lang, labels in languages:
+        empty_page = app.dashboard_html(None, lang)
+        for label in labels:
+            assert f"<span>{label}</span><strong>0</strong>" in empty_page
+
+    offered = register(orgs[0], serial_number="PRIVATE-OFFERED",
+                       sold_on="2026-02-03", buyer_type="individual",
+                       return_terms="offered")[0]
+    assert offered
+    returned = register(orgs[0], serial_number="PRIVATE-RETURNED")[0]
+    assert "ok-text" in sell(app, orgs[0], returned, terms="offered")
+    assert "ok-text" in give_back(app, orgs[0], returned)
+    assert register(orgs[0], serial_number="PRIVATE-STOCK")[0]
+    assert register(orgs[0], granularity="Batch", batch_number="PRIVATE-BATCH",
+                    quantity=7)[0]
+    assert register(orgs[0], status="waste", serial_number="PRIVATE-WASTE",
+                    quantity=9)[0]
+
+    for lang, labels in languages:
+        page = app.dashboard_html(None, lang)
+        assert f"<span>{labels[0]}</span><strong>2</strong>" in page
+        assert f"<span>{labels[1]}</span><strong>8</strong>" in page
+        assert f"<span>{labels[2]}</span><strong>1</strong>" in page
+        for private in ("Org A", "PRIVATE-OFFERED", "PRIVATE-RETURNED",
+                        "PRIVATE-STOCK", "PRIVATE-BATCH", "PRIVATE-WASTE"):
+            assert private not in page
+
+
 def test_only_single_batteries_are_sold(app, orgs, register):
     bid = register(orgs[0], granularity="Batch", batch_number="B", quantity=10)[0]
     assert "one battery at a time" in sell(app, orgs[0], bid)
